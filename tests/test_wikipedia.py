@@ -239,7 +239,7 @@ class TestUserAgent:
     """Tests for user agent configuration."""
 
     def test_user_agent_format(self):
-        """User agent should contain required information."""
+        """User agent should give a project URL as contact info, not a personal email."""
         assert "PopQuiz" in USER_AGENT
-        assert "@" in USER_AGENT  # Should have email
-        assert "github" in USER_AGENT.lower() or "http" in USER_AGENT.lower()
+        assert "https://github.com/" in USER_AGENT
+        assert "@" not in USER_AGENT

@@ -2,8 +2,8 @@
 
 import requests
 
-# User agent for Wikipedia API requests
-USER_AGENT = 'PopQuiz/1.0 (https://github.com/bavobbr/top-of-the-pops-agent; bavo.bruylandt@gmail.com)'
+# Wikimedia policy requires contact info here; a project URL is enough
+USER_AGENT = 'PopQuiz/1.0 (https://github.com/bavobbr/top-of-the-pops-agent)'
 API_URL = "https://en.wikipedia.org/w/api.php"
 
 

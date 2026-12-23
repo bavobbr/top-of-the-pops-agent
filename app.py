@@ -6,6 +6,7 @@ from flask import Flask, render_template, request, jsonify
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from services.sessions import get_session_data
 from services.gemini import generate_suggestions, generate_subcategories, generate_item_list, generate_item_details
@@ -14,8 +15,20 @@ from services.content import get_language_instruction, render_markdown_in_result
 
 load_dotenv()
 
+
+def trust_cloud_run_proxy(flask_app):
+    """Use the visitor's IP instead of the proxy's when running on Cloud Run."""
+    # K_SERVICE is set by Cloud Run. Only the last X-Forwarded-For entry is added by
+    # Google's proxy; earlier ones come from the visitor and can be faked.
+    if os.getenv('K_SERVICE'):
+        flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1)
+
+
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
+trust_cloud_run_proxy(app)
+
+AI_ERROR_MESSAGE = "We couldn't generate this right now. Please try again later."
 
 # Rate limiting configuration
 limiter = Limiter(
@@ -84,7 +97,7 @@ def get_suggestions():
         return jsonify({'suggestions': suggestions_cache})
 
     except Exception as e:
-        # Fallback suggestions if AI fails
+        print(f"Error getting suggestions, using fallback list: {e}")
         fallback = [
             "movie stars", "rock bands", "car brands", "world leaders",
             "tech billionaires", "80s pop stars", "ancient philosophers",
@@ -143,7 +156,8 @@ def get_subcategories():
         return jsonify({'suggestions': suggestions})
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"Error getting subcategories for '{category}': {e}")
+        return jsonify({'error': AI_ERROR_MESSAGE}), 500
 
 
 @app.route('/api/generate-list', methods=['POST'])
@@ -178,7 +192,8 @@ def generate_list():
         return jsonify(result)
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"Error generating list for '{category}': {e}")
+        return jsonify({'error': AI_ERROR_MESSAGE}), 500
 
 
 @app.route('/api/get-item-details', methods=['POST'])
@@ -234,7 +249,7 @@ def get_item_details():
 
     except (ValueError, Exception) as e:
         print(f"Error getting details for '{item}': {e}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': AI_ERROR_MESSAGE}), 500
 
 
 if __name__ == '__main__':

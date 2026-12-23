@@ -108,7 +108,7 @@ result = json.loads(response.text)  # May need json5 fallback
 Always include User-Agent header:
 ```python
 headers = {
-    'User-Agent': 'TopOfThePops/1.0 (https://github.com/user/repo; email@example.com)'
+    'User-Agent': 'PopQuiz/1.0 (https://github.com/bavobbr/top-of-the-pops-agent)'
 }
 response = requests.get(url, params=params, headers=headers, timeout=10)
 ```
@@ -128,7 +128,7 @@ pytest
 pytest --cov=services --cov=app --cov-report=term-missing
 
 # Run only unit tests (no API key needed)
-pytest tests/test_content.py tests/test_gemini.py tests/test_wikipedia.py
+pytest tests/test_app.py tests/test_rate_limit.py tests/test_content.py tests/test_gemini.py tests/test_wikipedia.py
 
 # Run integration tests (requires GOOGLE_AI_STUDIO_KEY)
 pytest tests/test_integration.py
@@ -139,6 +139,8 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
+├── test_app.py           # Unit tests for API error handling (4 tests)
+├── test_rate_limit.py    # Unit tests for per-visitor rate limits (3 tests)
 ├── test_content.py       # Unit tests for markdown/language (21 tests)
 ├── test_gemini.py        # Unit tests for JSON parsing (17 tests)
 ├── test_wikipedia.py     # Unit tests for Wikipedia helpers (15 tests)
@@ -148,6 +150,8 @@ tests/
 ### Test Categories
 
 1. **Unit tests** (no external dependencies):
+   - `test_app.py`: AI failures are logged, not shown to users
+   - `test_rate_limit.py`: Limits apply per visitor IP, faked addresses are ignored
    - `test_content.py`: Markdown rendering, HTML sanitization, language instructions
    - `test_gemini.py`: JSON parsing, unquoted value fixing, edge cases
    - `test_wikipedia.py`: Disambiguation hints, mocked API responses
@@ -240,7 +244,9 @@ gcloud run deploy top-of-the-pops --source . --region us-central1 --allow-unauth
 
 ## Security Considerations
 
-- Rate limiting on all API endpoints
+- Rate limiting per visitor IP on all API endpoints. On Cloud Run the IP is the last
+  `X-Forwarded-For` entry; adding a load balancer or CDN in front means updating
+  `trust_cloud_run_proxy` in `app.py`
 - CORS protection (same-origin only)
 - HTML sanitization for AI-generated markdown
 - Input length limits on all user inputs

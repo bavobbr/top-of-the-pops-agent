@@ -12,6 +12,8 @@ load_dotenv()
 # Configure Gemini
 genai.configure(api_key=os.getenv('GOOGLE_AI_STUDIO_KEY'))
 
+GEMINI_MODEL = 'gemini-3.6-flash'
+
 # Schema for category suggestions
 SUGGESTIONS_SCHEMA = {
     "type": "object",
@@ -42,7 +44,7 @@ LIST_SCHEMA = {
 
 # Create models with specific schemas
 model_suggestions = genai.GenerativeModel(
-    'gemini-2.0-flash',
+    GEMINI_MODEL,
     generation_config={
         "response_mime_type": "application/json",
         "response_schema": SUGGESTIONS_SCHEMA
@@ -50,7 +52,7 @@ model_suggestions = genai.GenerativeModel(
 )
 
 model_list = genai.GenerativeModel(
-    'gemini-2.0-flash',
+    GEMINI_MODEL,
     generation_config={
         "response_mime_type": "application/json",
         "response_schema": LIST_SCHEMA
@@ -59,7 +61,7 @@ model_list = genai.GenerativeModel(
 
 # Details model uses JSON mode without schema (dynamic properties)
 model_details = genai.GenerativeModel(
-    'gemini-2.0-flash',
+    GEMINI_MODEL,
     generation_config={
         "response_mime_type": "application/json"
     }
@@ -67,7 +69,7 @@ model_details = genai.GenerativeModel(
 
 # Subcategories model with high temperature for variety
 model_subcategories = genai.GenerativeModel(
-    'gemini-2.0-flash',
+    GEMINI_MODEL,
     generation_config={
         "response_mime_type": "application/json",
         "response_schema": SUGGESTIONS_SCHEMA,
