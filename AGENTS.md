@@ -15,7 +15,7 @@ popquiz/
 │   ├── __init__.py
 │   ├── sessions.py     # Session management (~70 lines)
 │   ├── gemini.py       # Gemini AI integration (~250 lines)
-│   ├── wikipedia.py    # Wikipedia image fetching (~140 lines)
+│   ├── wikipedia.py    # Wikipedia image fetching (~150 lines)
 │   └── content.py      # Markdown rendering, language support (~70 lines)
 ├── requirements.txt    # Python dependencies
 ├── templates/
@@ -143,7 +143,7 @@ tests/
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (3 tests)
 ├── test_content.py       # Unit tests for markdown/language (21 tests)
 ├── test_gemini.py        # Unit tests for JSON parsing and prompts (20 tests)
-├── test_wikipedia.py     # Unit tests for Wikipedia images (17 tests)
+├── test_wikipedia.py     # Unit tests for Wikipedia images (19 tests)
 └── test_integration.py   # Integration tests for API endpoints (14 tests)
 ```
 

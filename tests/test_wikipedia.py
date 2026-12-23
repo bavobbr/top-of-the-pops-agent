@@ -11,6 +11,8 @@ import responses
 from services import wikipedia
 from services.wikipedia import API_URL, MEDIA_URL, USER_AGENT, fetch_wikipedia_images
 
+SET_INDEX_CATEGORY = 'Category:All set index articles'
+
 
 @pytest.fixture(autouse=True)
 def no_retry_delay(monkeypatch):
@@ -20,20 +22,25 @@ def no_retry_delay(monkeypatch):
 class FakeWikipedia:
     """Answers the three request types the app makes, from a dict of articles."""
 
-    def __init__(self, articles, disambiguation=(), redirects=None, search=()):
+    def __init__(self, articles, disambiguation=(), set_index=(), redirects=None, search=()):
         self.articles = articles
         self.disambiguation = disambiguation
+        self.set_index = set_index
         self.redirects = redirects or {}
         self.search = search
         responses.add_callback(responses.GET, API_URL, self._api)
         responses.add_callback(responses.GET, re.compile(re.escape(MEDIA_URL)), self._media)
 
-    def _page(self, title):
+    def _page(self, title, params):
         page = {'title': title}
+        if title in self.set_index and params.get('clcategories') == SET_INDEX_CATEGORY:
+            page['categories'] = [{'title': SET_INDEX_CATEGORY}]
         if title in self.disambiguation:
             page['pageprops'] = {'disambiguation': ''}
         elif title not in self.articles:
             page['missing'] = True
+        elif self.articles[title] and 'pageimages' in params['prop']:
+            page['pageimage'] = self.articles[title][0][0]
         return page
 
     def _api(self, request):
@@ -44,10 +51,10 @@ class FakeWikipedia:
                 'thumburl': f'https://img.test/{params["iiurlwidth"]}/{t[5:]}',
             }]} for t in reversed(params['titles'].split('|'))]
         elif 'gsrsearch' in params:
-            pages = [dict(self._page(t), index=i) for i, t in enumerate(self.search, 1)]
+            pages = [dict(self._page(t, params), index=i) for i, t in enumerate(self.search, 1)]
         else:
             title = params['titles']
-            pages = [self._page(self.redirects.get(title, title))]
+            pages = [self._page(self.redirects.get(title, title), params)]
         return 200, {}, json.dumps({'query': {'pages': pages}})
 
     def _media(self, request):
@@ -95,6 +102,25 @@ class TestFindingTheArticle:
         result = fetch_wikipedia_images('Cord', 'car brands', title=suggested)
 
         assert result['source_page'] == 'Cord (automobile)'
+
+    @responses.activate
+    def test_skips_pages_that_only_list_related_articles(self):
+        """Wikipedia's "Rolls-Royce" page is such a list, but not a disambiguation page."""
+        FakeWikipedia({'Rolls-Royce': [], 'Rolls-Royce Motor Cars': CARS},
+                      set_index=['Rolls-Royce'], search=['Rolls-Royce', 'Rolls-Royce Motor Cars'])
+
+        result = fetch_wikipedia_images('Rolls-Royce', 'car brands', title='Rolls-Royce')
+
+        assert result['source_page'] == 'Rolls-Royce Motor Cars'
+
+    @responses.activate
+    def test_search_skips_articles_without_images(self):
+        FakeWikipedia({'Rolls-Royce Droptail': [], 'Rolls-Royce Ghost': CARS},
+                      search=['Rolls-Royce Droptail', 'Rolls-Royce Ghost'])
+
+        result = fetch_wikipedia_images('Rolls-Royce', 'car brands')
+
+        assert result['source_page'] == 'Rolls-Royce Ghost'
 
     @responses.activate
     def test_no_article_rather_than_an_unrelated_one(self):

@@ -14,6 +14,15 @@ IMAGE_WIDTH = 960  # A standard Wikimedia size; originals can be over 10 MB
 IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg')
 MAX_CANDIDATES = 60
 
+# What find_article needs to know. Set index articles are lists of related articles, such
+# as "Rolls-Royce", that Wikipedia doesn't mark as disambiguation pages.
+ARTICLE_PROPS = {
+    'prop': 'pageprops|categories|pageimages',
+    'clcategories': 'Category:All set index articles',
+    'piprop': 'name',
+    'pilicense': 'any',
+}
+
 MAX_ATTEMPTS = 3
 RETRY_DELAY = 0.5  # Seconds, doubled after each attempt
 
@@ -44,6 +53,7 @@ def is_article(page):
     """Whether a page exists and is about one subject."""
     return not (page.get('missing') or page.get('invalid')
                 or 'disambiguation' in page.get('pageprops', {})
+                or page.get('categories')
                 or page['title'].startswith('List of '))
 
 
@@ -54,7 +64,7 @@ def find_article(item_name, category=None, title=None):
     Search is only a fallback for when that title can't be used.
     """
     def look_up(name):
-        pages = query_pages(titles=name, redirects=1, prop='pageprops')
+        pages = query_pages(titles=name, redirects=1, **ARTICLE_PROPS)
         return next((page['title'] for page in pages if is_article(page)), None)
 
     if title and (found := look_up(title)):
@@ -62,10 +72,11 @@ def find_article(item_name, category=None, title=None):
 
     if category:
         results = query_pages(generator='search', gsrsearch=f'{item_name} {category}',
-                              gsrlimit=5, prop='pageprops')
+                              gsrlimit=5, **ARTICLE_PROPS)
         for page in sorted(results, key=lambda page: page['index']):
             # Unrelated articles are worse than no image
-            if is_article(page) and item_name.lower() in page['title'].lower():
+            is_related = item_name.lower() in page['title'].lower()
+            if is_article(page) and is_related and page.get('pageimage'):
                 return page['title']
 
     return look_up(item_name)

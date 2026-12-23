@@ -142,7 +142,7 @@ For non-English content, item names are translated (e.g., "Paris" → "Parijs" i
 
 Names are often ambiguous: "Jaguar" is an animal and a car brand, "Mercury" a planet and a god. The AI knows the quiz category, so it names the exact article (`wikipedia_title`, e.g. "Jaguar Cars") together with the item details.
 
-If that article doesn't exist or is a disambiguation page, the app searches for the item name plus category and takes the first article with the item name in its title. If that fails too, it tries the bare item name. It shows no image rather than one from an unrelated article.
+If that article doesn't exist, or only points to other articles (a disambiguation or set index page), the app searches for the item name plus category and takes the first article that has an image and the item name in its title. If that fails too, it tries the bare item name. It shows no image rather than one from an unrelated article.
 
 **2. Choosing the Images**
 
