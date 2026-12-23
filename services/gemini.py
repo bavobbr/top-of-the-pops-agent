@@ -12,7 +12,7 @@ load_dotenv()
 # Configure Gemini
 genai.configure(api_key=os.getenv('GOOGLE_AI_STUDIO_KEY'))
 
-GEMINI_MODEL = 'gemini-3.6-flash'
+GEMINI_MODEL = 'gemini-3.5-flash-lite'
 
 # Schema for category suggestions
 SUGGESTIONS_SCHEMA = {
