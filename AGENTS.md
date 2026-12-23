@@ -14,8 +14,8 @@ popquiz/
 ├── services/           # Backend service modules
 │   ├── __init__.py
 │   ├── sessions.py     # Session management (~70 lines)
-│   ├── gemini.py       # Gemini AI integration (~130 lines)
-│   ├── wikipedia.py    # Wikipedia image fetching (~230 lines)
+│   ├── gemini.py       # Gemini AI integration (~250 lines)
+│   ├── wikipedia.py    # Wikipedia image fetching (~140 lines)
 │   └── content.py      # Markdown rendering, language support (~70 lines)
 ├── requirements.txt    # Python dependencies
 ├── templates/
@@ -31,8 +31,8 @@ popquiz/
 ### Service Modules
 
 - **services/sessions.py**: In-memory session storage, cleanup, per-IP limits
-- **services/gemini.py**: AI model configuration, prompt generation, JSON parsing
-- **services/wikipedia.py**: Page search, disambiguation, image fetching and scoring
+- **services/gemini.py**: AI model configuration, prompt generation, JSON parsing, choosing images
+- **services/wikipedia.py**: Finding the article, listing its images, resized image URLs
 - **services/content.py**: Markdown→HTML conversion, language instructions
 
 ## Coding Style
@@ -139,11 +139,11 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
-├── test_app.py           # Unit tests for API error handling (4 tests)
+├── test_app.py           # Unit tests for API error handling and details (7 tests)
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (3 tests)
 ├── test_content.py       # Unit tests for markdown/language (21 tests)
-├── test_gemini.py        # Unit tests for JSON parsing (17 tests)
-├── test_wikipedia.py     # Unit tests for Wikipedia helpers (15 tests)
+├── test_gemini.py        # Unit tests for JSON parsing and prompts (20 tests)
+├── test_wikipedia.py     # Unit tests for Wikipedia images (17 tests)
 └── test_integration.py   # Integration tests for API endpoints (14 tests)
 ```
 
@@ -154,7 +154,7 @@ tests/
    - `test_rate_limit.py`: Limits apply per visitor IP, faked addresses are ignored
    - `test_content.py`: Markdown rendering, HTML sanitization, language instructions
    - `test_gemini.py`: JSON parsing, unquoted value fixing, edge cases
-   - `test_wikipedia.py`: Disambiguation hints, mocked API responses
+   - `test_wikipedia.py`: Finding articles, choosing images, retries (Wikipedia is mocked)
 
 2. **Integration tests** (require API key):
    - `test_integration.py`: Full API endpoint tests with real Gemini and Wikipedia calls
@@ -199,6 +199,7 @@ async newMethod() {
 
 Prompts are inline strings in `app.py`. Key considerations:
 - Request JSON output explicitly
+- Item details include `wikipedia_title`, the article used for images
 - For non-English: request `english_name` and `english_category` for image search
 - Include JSON formatting rules to avoid parse errors
 

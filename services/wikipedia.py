@@ -1,295 +1,144 @@
 """Wikipedia API integration for fetching images."""
 
+import time
+from urllib.parse import quote, unquote
+
 import requests
 
 # Wikimedia policy requires contact info here; a project URL is enough
 USER_AGENT = 'PopQuiz/1.0 (https://github.com/bavobbr/top-of-the-pops-agent)'
 API_URL = "https://en.wikipedia.org/w/api.php"
+MEDIA_URL = "https://en.wikipedia.org/api/rest_v1/page/media-list/"
+
+IMAGE_WIDTH = 960  # A standard Wikimedia size; originals can be over 10 MB
+IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg')
+MAX_CANDIDATES = 60
+
+MAX_ATTEMPTS = 3
+RETRY_DELAY = 0.5  # Seconds, doubled after each attempt
 
 
-def get_category_disambiguation_hints(category):
-    """Get disambiguation hints based on category type."""
-    if not category:
-        return []
-
-    category_lower = category.lower()
-
-    # Music-related categories
-    if any(term in category_lower for term in ['band', 'rock', 'pop', 'music', 'singer', 'artist', 'rapper', 'hip hop']):
-        return ['musician', 'band', 'singer', 'musical artist']
-
-    # Film/TV categories
-    if any(term in category_lower for term in ['movie', 'film', 'actor', 'actress', 'star', 'hollywood']):
-        return ['actor', 'actress', 'film', 'entertainer']
-
-    # Sports categories
-    if any(term in category_lower for term in ['sport', 'athlete', 'player', 'olympic', 'champion', 'football', 'basketball', 'tennis']):
-        return ['athlete', 'sportsperson', 'player']
-
-    # Science/academic categories
-    if any(term in category_lower for term in ['scientist', 'physicist', 'nobel', 'inventor', 'researcher']):
-        return ['scientist', 'physicist', 'researcher']
-
-    # Historical/political categories
-    if any(term in category_lower for term in ['leader', 'president', 'monarch', 'king', 'queen', 'politician']):
-        return ['politician', 'leader', 'monarch']
-
-    return []
-
-
-def search_wikipedia_page(item_name, category, headers):
-    """Try multiple search strategies to find the best Wikipedia page."""
-    disambiguation_hints = get_category_disambiguation_hints(category)
-
-    # Strategy 1: Try exact title match first
-    search_strategies = [
-        item_name,  # Exact name
-    ]
-
-    # Strategy 2: Try with disambiguation suffixes
-    for hint in disambiguation_hints[:2]:  # Limit to first 2 hints
-        search_strategies.append(f"{item_name} ({hint})")
-
-    # Strategy 3: Category-enhanced search as fallback
-    if category:
-        search_strategies.append(f"{item_name} {category}")
-
-    for query in search_strategies:
-        search_params = {
-            'action': 'query',
-            'list': 'search',
-            'srsearch': query,
-            'format': 'json',
-            'srlimit': 3  # Get a few results to check relevance
-        }
-
+def get_json(url, params=None):
+    """GET a JSON response, retrying failures that are likely to be temporary."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            resp = requests.get(API_URL, params=search_params, headers=headers, timeout=10)
-            data = resp.json()
-
-            results = data.get('query', {}).get('search', [])
-            if not results:
-                continue
-
-            # Check if first result title closely matches our item name
-            first_title = results[0]['title'].lower()
-            item_lower = item_name.lower()
-
-            # Good match: title starts with or equals the item name
-            if first_title.startswith(item_lower) or item_lower in first_title:
-                return {
-                    'title': results[0]['title'],
-                    'search_query': query,
-                    'strategy': 'matched'
-                }
-
-            # For disambiguation pages, look at other results
-            if 'disambiguation' in first_title:
-                for result in results[1:]:
-                    if item_lower in result['title'].lower():
-                        return {
-                            'title': result['title'],
-                            'search_query': query,
-                            'strategy': 'disambiguation_resolved'
-                        }
-        except requests.RequestException:
-            continue
-
-    # Final fallback: just use the first result from original search
-    fallback_query = f"{item_name} {category}" if category else item_name
-    try:
-        resp = requests.get(API_URL, params={
-            'action': 'query',
-            'list': 'search',
-            'srsearch': fallback_query,
-            'format': 'json',
-            'srlimit': 1
-        }, headers=headers, timeout=10)
-        data = resp.json()
-        results = data.get('query', {}).get('search', [])
-        if results:
-            return {
-                'title': results[0]['title'],
-                'search_query': fallback_query,
-                'strategy': 'fallback'
-            }
-    except requests.RequestException:
-        pass
-
-    return None
+            response = requests.get(
+                url, params=params, headers={'User-Agent': USER_AGENT}, timeout=5)
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException as e:
+            status = e.response.status_code if e.response is not None else None
+            is_permanent = status is not None and 400 <= status < 500 and status != 429
+            if is_permanent or attempt == MAX_ATTEMPTS:
+                raise
+            time.sleep(RETRY_DELAY * 2 ** (attempt - 1))
 
 
-def fetch_wikipedia_images(item_name, category=None, max_images=3):
+def query_pages(**params):
+    """Run a MediaWiki query and return its pages."""
+    data = get_json(API_URL, {'action': 'query', 'format': 'json', 'formatversion': 2, **params})
+    return data.get('query', {}).get('pages', [])
+
+
+def is_article(page):
+    """Whether a page exists and is about one subject."""
+    return not (page.get('missing') or page.get('invalid')
+                or 'disambiguation' in page.get('pageprops', {})
+                or page['title'].startswith('List of '))
+
+
+def find_article(item_name, category=None, title=None):
+    """Return the title of the article about an item, or None.
+
+    The AI suggests a title because names like "Jaguar" or "Mercury" are ambiguous.
+    Search is only a fallback for when that title can't be used.
     """
-    Fetch images from Wikipedia for the given item, prioritizing the main image.
+    def look_up(name):
+        pages = query_pages(titles=name, redirects=1, prop='pageprops')
+        return next((page['title'] for page in pages if is_article(page)), None)
+
+    if title and (found := look_up(title)):
+        return found
+
+    if category:
+        results = query_pages(generator='search', gsrsearch=f'{item_name} {category}',
+                              gsrlimit=5, prop='pageprops')
+        for page in sorted(results, key=lambda page: page['index']):
+            # Unrelated articles are worse than no image
+            if is_article(page) and item_name.lower() in page['title'].lower():
+                return page['title']
+
+    return look_up(item_name)
+
+
+def list_images(title):
+    """List an article's images as (filename, caption), in article order."""
+    data = get_json(MEDIA_URL + quote(title.replace(' ', '_'), safe=''))
+    images = {}
+    for item in data.get('items', []):
+        filename = unquote(item.get('title', '')).split(':', 1)[-1].replace('_', ' ')
+        if item.get('type') == 'image' and filename.lower().endswith(IMAGE_EXTENSIONS):
+            images.setdefault(filename, item.get('caption', {}).get('text', ''))
+    return list(images.items())[:MAX_CANDIDATES]
+
+
+def pick_images(candidates, max_images, choose=None):
+    """Return the filenames to show, best first."""
+    if choose and candidates:
+        try:
+            chosen = choose(candidates, max_images)
+            if chosen:
+                return [candidates[i][0] for i in chosen]
+        except Exception as e:
+            print(f"Error choosing images, using the first ones instead: {e}")
+
+    # Photos before SVGs, which are mostly logos and icons
+    filenames = [filename for filename, _ in candidates]
+    return sorted(filenames, key=lambda name: name.lower().endswith('.svg'))[:max_images]
+
+
+def get_image_urls(filenames):
+    """Get resized image URLs, in the same order as the filenames."""
+    pages = query_pages(titles='|'.join(f'File:{name}' for name in filenames),
+                        prop='imageinfo', iiprop='url', iiurlwidth=IMAGE_WIDTH)
+    urls = {}
+    for page in pages:
+        for info in page.get('imageinfo', []):
+            urls[page['title']] = info.get('thumburl') or info['url']
+    return [urls[f'File:{name}'] for name in filenames if f'File:{name}' in urls]
+
+
+def fetch_wikipedia_images(item_name, category=None, max_images=3, title=None, choose=None):
+    """
+    Fetch images from Wikipedia for the given item.
+
+    Args:
+        - title: suggested article title, used when it exists
+        - choose: function that takes (candidates, count), with candidates as
+          (filename, caption) pairs, and returns the positions of the best ones
 
     Returns a dict with:
         - images: list of image URLs
         - source_page: Wikipedia page title used
-        - search_query: the query that found the page
         - status: 'success' | 'no_page_found' | 'no_images' | 'error'
         - error: error message if status is 'error'
     """
-    result = {
-        'images': [],
-        'source_page': None,
-        'search_query': None,
-        'status': 'no_page_found'
-    }
-
-    headers = {'User-Agent': USER_AGENT}
+    result = {'images': [], 'source_page': None, 'status': 'no_page_found'}
 
     try:
-        # Step 1: Find the Wikipedia page using improved disambiguation
-        page_info = search_wikipedia_page(item_name, category, headers)
-
-        if not page_info:
+        article = find_article(item_name, category, title)
+        if not article:
             return result
+        result['source_page'] = article
 
-        page_title = page_info['title']
-        result['source_page'] = page_title
-        result['search_query'] = page_info['search_query']
+        filenames = pick_images(list_images(article), max_images, choose)
+        if filenames:
+            result['images'] = get_image_urls(filenames)
+        result['status'] = 'success' if result['images'] else 'no_images'
 
-        # Step 2: Get the PRIMARY page image (the main thumbnail/infobox image)
-        pageimage_params = {
-            'action': 'query',
-            'titles': page_title,
-            'prop': 'pageimages',
-            'piprop': 'original',
-            'format': 'json'
-        }
-
-        pageimage_resp = requests.get(API_URL, params=pageimage_params, headers=headers, timeout=10)
-        pageimage_data = pageimage_resp.json()
-
-        for page_id, page_data in pageimage_data.get('query', {}).get('pages', {}).items():
-            original = page_data.get('original', {})
-            if original.get('source'):
-                result['images'].append(original['source'])
-
-        if len(result['images']) >= max_images:
-            result['status'] = 'success'
-            result['images'] = result['images'][:max_images]
-            return result
-
-        # Step 3: Get additional images with improved relevance scoring
-        images_params = {
-            'action': 'query',
-            'titles': page_title,
-            'prop': 'images',
-            'format': 'json',
-            'imlimit': 30
-        }
-
-        images_resp = requests.get(API_URL, params=images_params, headers=headers, timeout=10)
-        images_data = images_resp.json()
-
-        pages = images_data.get('query', {}).get('pages', {})
-
-        # Prepare search terms - include ALL name parts regardless of length
-        name_parts = [p.lower() for p in item_name.split()]
-
-        # Patterns for generic/irrelevant images (negative scoring)
-        generic_patterns = ['map', 'flag', 'chart', 'diagram', 'graph', 'icon',
-                           'location', 'coat_of_arms', 'emblem', 'seal']
-
-        # Skip patterns - these are never useful
-        skip_patterns = ['commons-logo', 'wiki', 'edit-clear', 'symbol_',
-                        'pictogram', 'ambox', 'padlock', 'question',
-                        'crystal', 'folder', 'gnome', 'nuvola',
-                        'red_pencil', 'disambig', 'stub', 'portal',
-                        'p_vip', 'star_full', 'signature', 'autograph',
-                        'wma', 'ogg', 'mid', 'octicons', 'oojs']
-
-        # Collect and score images
-        scored_images = []
-
-        for page_id, page_data in pages.items():
-            for img in page_data.get('images', []):
-                img_title = img['title']
-                lower_title = img_title.lower()
-
-                # Skip common non-content images
-                if any(pattern in lower_title for pattern in skip_patterns):
-                    continue
-
-                # Allow jpg, png, gif, and svg (for logos)
-                if not any(ext in lower_title for ext in ['.jpg', '.jpeg', '.png', '.gif', '.svg']):
-                    continue
-
-                # Skip svg icons but allow svg logos
-                if '.svg' in lower_title and 'logo' not in lower_title:
-                    continue
-
-                # Score based on how many name parts appear in filename
-                score = sum(1 for part in name_parts if part in lower_title)
-
-                # Exact match bonus
-                if item_name.lower() in lower_title:
-                    score += 5
-
-                # First word/last word bonus for people (typically first or last name)
-                if len(name_parts) >= 2:
-                    if name_parts[0] in lower_title:
-                        score += 1
-                    if name_parts[-1] in lower_title:
-                        score += 1
-
-                # Negative scoring for generic images
-                if any(pattern in lower_title for pattern in generic_patterns):
-                    score -= 3
-
-                scored_images.append((score, img_title))
-
-        # Sort by score (highest first) and get URLs
-        scored_images.sort(key=lambda x: -x[0])
-
-        for score, img_title in scored_images:
-            if len(result['images']) >= max_images:
-                break
-
-            # Get image info with dimensions
-            imageinfo_params = {
-                'action': 'query',
-                'titles': img_title,
-                'prop': 'imageinfo',
-                'iiprop': 'url|size',
-                'format': 'json'
-            }
-
-            info_resp = requests.get(API_URL, params=imageinfo_params, headers=headers, timeout=10)
-            info_data = info_resp.json()
-
-            for page_id, page_data in info_data.get('query', {}).get('pages', {}).items():
-                imageinfo = page_data.get('imageinfo', [])
-                if imageinfo:
-                    img_info = imageinfo[0]
-                    url = img_info.get('url')
-                    width = img_info.get('width', 0)
-                    height = img_info.get('height', 0)
-
-                    # Skip tiny icons (< 100px) or huge files (> 5000px)
-                    if width < 100 or height < 100:
-                        continue
-                    if width > 5000 or height > 5000:
-                        continue
-
-                    if url and url not in result['images']:
-                        result['images'].append(url)
-                        break
-
-        # Set final status
-        if result['images']:
-            result['status'] = 'success'
-        else:
-            result['status'] = 'no_images'
-
-    except requests.RequestException as e:
-        result['status'] = 'error'
-        result['error'] = f"Network error: {str(e)}"
     except Exception as e:
+        print(f"Error fetching Wikipedia images for '{item_name}': {e}")
         result['status'] = 'error'
         result['error'] = str(e)
-        print(f"Error fetching Wikipedia images: {e}")
 
     return result

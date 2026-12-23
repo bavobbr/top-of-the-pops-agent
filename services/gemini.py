@@ -59,6 +59,26 @@ model_list = genai.GenerativeModel(
     }
 )
 
+# Schema for choosing images by their position in a list
+IMAGES_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "images": {
+            "type": "array",
+            "items": {"type": "integer"}
+        }
+    },
+    "required": ["images"]
+}
+
+model_images = genai.GenerativeModel(
+    GEMINI_MODEL,
+    generation_config={
+        "response_mime_type": "application/json",
+        "response_schema": IMAGES_SCHEMA
+    }
+)
+
 # Details model uses JSON mode without schema (dynamic properties)
 model_details = genai.GenerativeModel(
     GEMINI_MODEL,
@@ -196,6 +216,7 @@ def generate_item_details(item, category, properties, language, language_instruc
 Return a JSON object with:
 - "name": Full/official name
 - "description": 2-3 sentence summary
+- "wikipedia_title": Exact title of the English Wikipedia article about this item, including any disambiguation suffix
 - "properties": Object with values for each of: {properties_str}{english_fields_instruction}
 
 IMPORTANT JSON RULES:
@@ -207,3 +228,26 @@ Be concise and factual. Return ONLY valid JSON.{language_instruction}"""
 
     response = model_details.generate_content(prompt)
     return parse_json_response(response.text)
+
+
+def choose_images(item, category, candidates, count):
+    """Return the positions of the best images among (filename, caption) candidates."""
+    image_list = '\n'.join(
+        f'{i}. {filename} | {caption[:100]}' for i, (filename, caption) in enumerate(candidates))
+
+    prompt = f"""Choose the {count} best images for a flashcard about "{item}" in a quiz on "{category}".
+
+Best first: the first image must show the most typical and recognisable view of the subject.
+Prefer actual photos of the subject (for a product brand, its products; for a person or group, themselves).
+Avoid buildings, founders, maps, diagrams, documents and logos unless nothing better exists.
+The images should differ from each other.
+
+Return a JSON object with:
+- "images": An array of up to {count} image numbers from this list
+
+{image_list}"""
+
+    response = model_images.generate_content(prompt)
+    chosen = json.loads(response.text)['images']
+    valid = [i for i in dict.fromkeys(chosen) if 0 <= i < len(candidates)]
+    return valid[:count]

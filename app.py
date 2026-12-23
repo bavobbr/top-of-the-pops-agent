@@ -1,6 +1,7 @@
 """Top of the Pops - AI-powered visual learning application."""
 
 import os
+from functools import partial
 from urllib.parse import urlparse
 from flask import Flask, render_template, request, jsonify
 from flask_limiter import Limiter
@@ -9,7 +10,10 @@ from dotenv import load_dotenv
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from services.sessions import get_session_data
-from services.gemini import generate_suggestions, generate_subcategories, generate_item_list, generate_item_details
+from services.gemini import (
+    choose_images, generate_suggestions, generate_subcategories, generate_item_list,
+    generate_item_details
+)
 from services.wikipedia import fetch_wikipedia_images
 from services.content import get_language_instruction, render_markdown_in_result
 
@@ -237,13 +241,19 @@ def get_item_details():
         # Fetch Wikipedia images using English names for better results
         search_name = result.pop('english_name', None) or item
         search_category = result.pop('english_category', None) or category
-        image_result = fetch_wikipedia_images(search_name, category=search_category)
+        image_result = fetch_wikipedia_images(
+            search_name,
+            category=search_category,
+            title=result.pop('wikipedia_title', None),
+            choose=partial(choose_images, search_name, search_category)
+        )
         result['images'] = image_result['images']
         result['image_status'] = image_result['status']
         result['image_source'] = image_result.get('source_page')
 
-        # Cache the result
-        session_data['details_cache'][item] = result
+        # Leave temporary image failures out of the cache so the next visit retries
+        if image_result['status'] != 'error':
+            session_data['details_cache'][item] = result
 
         return jsonify(result)
 

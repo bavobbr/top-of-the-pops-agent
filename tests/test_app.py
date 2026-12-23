@@ -44,3 +44,49 @@ def test_suggestions_failure_is_logged_and_uses_fallback(client, monkeypatch, ca
     assert response.status_code == 200
     assert len(response.get_json()['suggestions']) == 20
     assert PROVIDER_ERROR in capsys.readouterr().out
+
+
+@pytest.fixture
+def details_calls(monkeypatch):
+    """Stub the AI details call and count how often it runs."""
+    calls = []
+
+    def fake_details(item, *args):
+        calls.append(item)
+        return {'name': item, 'description': 'A car brand', 'properties': {},
+                'wikipedia_title': 'Jaguar Cars'}
+
+    monkeypatch.setattr(app_module, 'generate_item_details', fake_details)
+    return calls
+
+
+def stub_images(monkeypatch, status, images=()):
+    calls = []
+
+    def fake_fetch(item, category=None, **kwargs):
+        calls.append({'item': item, 'category': category, **kwargs})
+        return {'images': list(images), 'status': status, 'source_page': 'Jaguar Cars'}
+
+    monkeypatch.setattr(app_module, 'fetch_wikipedia_images', fake_fetch)
+    return calls
+
+
+def test_details_use_the_article_named_by_the_ai(client, monkeypatch, details_calls):
+    image_calls = stub_images(monkeypatch, 'success', ['https://img.test/a.jpg'])
+
+    response = client.post('/api/get-item-details', json={'item': 'Jaguar', 'category': 'car brands'})
+
+    assert image_calls[0]['title'] == 'Jaguar Cars'
+    assert response.get_json()['images'] == ['https://img.test/a.jpg']
+    assert 'wikipedia_title' not in response.get_json()
+
+
+@pytest.mark.parametrize('status, expected_calls', [('success', 1), ('error', 2)])
+def test_details_are_remembered_unless_images_failed(
+        client, monkeypatch, details_calls, status, expected_calls):
+    stub_images(monkeypatch, status)
+
+    for _ in range(2):
+        client.post('/api/get-item-details', json={'item': 'Jaguar', 'category': 'car brands'})
+
+    assert len(details_calls) == expected_calls

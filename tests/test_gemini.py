@@ -1,6 +1,7 @@
 """Unit tests for services/gemini.py."""
 
 import pytest
+from services import gemini
 from services.gemini import parse_json_response
 
 
@@ -127,3 +128,42 @@ class TestParseJsonResponse:
         text = 'not json at all'
         with pytest.raises((ValueError, Exception)):
             parse_json_response(text)
+
+
+class FakeModel:
+    """Stands in for a Gemini model and remembers the prompt."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def generate_content(self, prompt):
+        self.prompt = prompt
+        return self
+
+
+class TestChooseImages:
+    """Tests for choose_images function."""
+
+    CANDIDATES = [('Factory.jpg', 'The factory'), ('E-Type.jpg', 'Jaguar E-Type'), ('XK120.jpg', '')]
+
+    def test_returns_chosen_positions(self, monkeypatch):
+        model = FakeModel('{"images": [2, 1]}')
+        monkeypatch.setattr(gemini, 'model_images', model)
+
+        assert gemini.choose_images('Jaguar', 'car brands', self.CANDIDATES, 3) == [2, 1]
+        assert '1. E-Type.jpg | Jaguar E-Type' in model.prompt
+        assert 'car brands' in model.prompt
+
+    def test_drops_invalid_and_repeated_positions(self, monkeypatch):
+        monkeypatch.setattr(gemini, 'model_images', FakeModel('{"images": [99, -1, 1, 1, 0, 2]}'))
+
+        assert gemini.choose_images('Jaguar', 'car brands', self.CANDIDATES, 2) == [1, 0]
+
+
+def test_details_prompt_asks_for_the_wikipedia_article(monkeypatch):
+    model = FakeModel('{"name": "Jaguar"}')
+    monkeypatch.setattr(gemini, 'model_details', model)
+
+    gemini.generate_item_details('Jaguar', 'car brands', [], 'en', '')
+
+    assert '"wikipedia_title"' in model.prompt
