@@ -7,6 +7,7 @@ function trackEvent(eventName, params = {}) {
 
 const SUGGESTIONS_SHOWN = 6;
 const MIN_SWIPE = 60; // Pixels
+const SCREEN_EDGE = 30; // Phones use swipes from the edge for Back and Forward
 
 function popquiz() {
     return {
@@ -302,10 +303,10 @@ function popquiz() {
         },
 
         startSwipe({ touches }) {
-            // Two fingers means zooming
-            this.swipeStart = touches.length === 1
-                ? { x: touches[0].clientX, y: touches[0].clientY }
-                : null;
+            const { clientX: x, clientY: y } = touches[0];
+            const isFromEdge = x < SCREEN_EDGE || x > window.innerWidth - SCREEN_EDGE;
+            const isZooming = touches.length > 1 || window.visualViewport?.scale > 1;
+            this.swipeStart = isFromEdge || isZooming ? null : { x, y };
         },
 
         async endSwipe({ changedTouches }) {

@@ -74,9 +74,9 @@
     </script>
 </head>
 <body class="bg-retro-cream min-h-screen font-mono-retro">
-    <div x-data="popquiz()" x-cloak class="container mx-auto px-4 py-8 max-w-6xl">
+    <div x-data="popquiz()" x-cloak class="container mx-auto px-4 py-4 md:py-8 max-w-6xl">
         <!-- Header -->
-        <header class="text-center mb-8">
+        <header class="text-center mb-4 md:mb-8">
             <h1 @click="if (screen === 'study') startNewQuiz()" class="text-3xl sm:text-4xl md:text-5xl font-retro text-retro-red drop-shadow-[3px_3px_0px_rgba(0,0,0,0.3)] tracking-wide cursor-pointer hover:text-retro-darkred transition-colors">TOP OF THE POPS</h1>
             <p x-show="screen === 'input'" class="text-retro-black mt-2 text-lg">Study ranked lists with AI-generated flashcards</p>
         </header>
@@ -212,7 +212,7 @@
         </div>
 
         <!-- Screen 2: Study -->
-        <div x-show="screen === 'study'" @keydown.window="handleKey($event)" class="space-y-6">
+        <div x-show="screen === 'study'" @keydown.window="handleKey($event)" class="space-y-4 md:space-y-6">
             <!-- Rate limit / error banner -->
             <div x-show="error" x-transition class="p-4 bg-retro-red/20 text-retro-darkred rounded-lg border-2 border-retro-red font-bold flex items-center justify-between">
                 <span x-text="error"></span>
@@ -222,7 +222,7 @@
             </div>
 
             <!-- Navigation: previous and next stay at the bottom of the screen on phones -->
-            <div class="flex flex-wrap gap-2 md:gap-3 justify-center">
+            <div class="flex flex-wrap gap-1.5 sm:gap-2 md:gap-3 justify-center">
                 <div class="fixed bottom-0 inset-x-0 z-40 flex items-center justify-between gap-3 px-4 py-3 bg-retro-cream border-t-4 border-retro-black md:static md:p-0 md:border-0">
                     {% call ui.nav_button('loadPreviousItem', 'bg-retro-red hover:bg-retro-darkred text-white', waits=true) %}Previous{% endcall %}
                     <span class="font-bold text-retro-black whitespace-nowrap" x-text="`${currentItemIndex + 1} of ${items.length}`"></span>

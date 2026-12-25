@@ -148,7 +148,7 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
-├── app.test.js           # Unit tests for cards, navigation and sharing in static/app.js (24 tests)
+├── app.test.js           # Unit tests for cards, navigation and sharing in static/app.js (26 tests)
 ├── test_app.py           # Unit tests for API error handling, details and caching (20 tests)
 ├── test_cache.py         # Unit tests for the shared cache (2 tests)
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (6 tests)

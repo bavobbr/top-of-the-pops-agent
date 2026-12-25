@@ -27,7 +27,7 @@ function open(search = '') {
     answer = card;
     const location = { pathname: '/', search, get href() { return `https://site.test/${this.search}`; } };
     const go = url => { location.search = url.replace('/', ''); };
-    page = { location, visited: [], navigator: {}, prompts: [], scrolls: 0, listeners: {} };
+    page = { location, visited: [], navigator: {}, prompts: [], scrolls: 0, listeners: {}, zoom: { scale: 1 } };
     page.goTo = url => { go(url); page.listeners.popstate(); }; // Back or Forward
     const context = vm.createContext({
         console,
@@ -40,6 +40,8 @@ function open(search = '') {
         setTimeout: () => {},
         window: {
             location,
+            innerWidth: 390,
+            visualViewport: page.zoom,
             addEventListener: (name, listener) => { page.listeners[name] = listener; },
             prompt: (text, value) => { page.prompts.push(value); },
             scrollTo: () => { page.scrolls++; },
@@ -332,4 +334,21 @@ test('forward restores the language of the quiz', async () => {
 
     assert.strictEqual(quiz.language, 'nl');
     assert.deepStrictEqual(lists, ['rivers']);
+});
+
+test('swiping from the edge is left to the phone, which uses it for Back', async () => {
+    await quiz.loadItem(0);
+    await swipe([22, 400], [200, 400]);
+    assert.strictEqual(quiz.currentItem.name, 'A');
+
+    await swipe([370, 400], [200, 400]);
+    assert.strictEqual(quiz.currentItem.name, 'A');
+});
+
+test('moving around a zoomed page does not change the card', async () => {
+    await quiz.loadItem(0);
+    page.zoom.scale = 2;
+    await swipe([300, 400], [100, 400]);
+
+    assert.strictEqual(quiz.currentItem.name, 'A');
 });
