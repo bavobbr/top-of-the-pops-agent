@@ -5,11 +5,10 @@ from functools import partial
 from urllib.parse import urlparse
 from flask import Flask, render_template, request, jsonify
 from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services.sessions import get_session_data
+from services.sessions import get_session_data, get_visitor_address
 from services.gemini import (
     choose_images, generate_suggestions, generate_subcategories, generate_item_list,
     generate_item_details
@@ -30,13 +29,14 @@ def trust_cloud_run_proxy(flask_app):
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024  # Parsing huge JSON can use up all memory
 trust_cloud_run_proxy(app)
 
 AI_ERROR_MESSAGE = "We couldn't generate this right now. Please try again later."
 
 # Rate limiting configuration
 limiter = Limiter(
-    get_remote_address,
+    get_visitor_address,
     app=app,
     default_limits=["100 per hour"],
     storage_uri="memory://",
@@ -51,6 +51,12 @@ def ratelimit_handler(e):
         'message': "You're going too fast! Please wait a moment before trying again.",
         'retry_after': e.description
     }), 429
+
+
+@app.errorhandler(413)
+def request_too_large_handler(e):
+    """Return JSON error for oversized requests."""
+    return jsonify({'error': 'Request is too large'}), 413
 
 
 @app.before_request

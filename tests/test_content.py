@@ -1,5 +1,7 @@
 """Unit tests for services/content.py."""
 
+import json
+
 import pytest
 from services.content import (
     render_markdown,
@@ -7,6 +9,8 @@ from services.content import (
     get_language_instruction,
     SUPPORTED_LANGUAGES
 )
+
+SCRIPT = '<img src=x onerror=alert(1)>'
 
 
 class TestRenderMarkdown:
@@ -113,6 +117,39 @@ class TestRenderMarkdownInResult:
         result = {'name': 'Test'}
         render_markdown_in_result(result)
         assert result == {'name': 'Test'}
+
+    @pytest.mark.parametrize('properties', [
+        SCRIPT,
+        [SCRIPT],
+        {'a': SCRIPT},
+        {'a': [SCRIPT]},
+        {'a': {'b': SCRIPT}},
+        {'a': [{'b': [SCRIPT]}]},
+    ])
+    def test_never_lets_scripts_through(self, properties):
+        """The page inserts these as HTML, and a shared link can steer what the AI returns."""
+        result = {'description': SCRIPT, 'properties': properties}
+        render_markdown_in_result(result)
+        assert '<img' not in json.dumps(result)
+
+    @pytest.mark.parametrize('properties', ['text', ['text'], 5, None])
+    def test_drops_properties_that_are_not_an_object(self, properties):
+        """The page can only show named properties."""
+        result = {'properties': properties}
+        render_markdown_in_result(result)
+        assert result['properties'] == {}
+
+    def test_empty_list_items_stay_empty(self):
+        """Should not show the word None."""
+        result = {'properties': {'awards': [None, 'Oscar']}}
+        render_markdown_in_result(result)
+        assert result['properties']['awards'] == ['', 'Oscar']
+
+    def test_renders_nested_properties_as_text(self):
+        """Should show a nested object as readable text."""
+        result = {'properties': {'size': {'height': '**2** m', 'weight': 90}}}
+        render_markdown_in_result(result)
+        assert result['properties']['size'] == 'height: <strong>2</strong> m, weight: 90'
 
 
 class TestGetLanguageInstruction:

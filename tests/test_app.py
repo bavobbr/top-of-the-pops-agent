@@ -90,3 +90,13 @@ def test_details_are_remembered_unless_images_failed(
         client.post('/api/get-item-details', json={'item': 'Jaguar', 'category': 'car brands'})
 
     assert len(details_calls) == expected_calls
+
+
+@pytest.mark.parametrize('url', [
+    '/api/subcategories', '/api/generate-list', '/api/get-item-details'])
+def test_oversized_request_is_refused(client, url):
+    """Parsing a huge request can use up all of the server's memory."""
+    response = client.post(url, json={'category': 'x' * 100_000, 'item': 'x'})
+
+    assert response.status_code == 413
+    assert response.get_json() == {'error': 'Request is too large'}

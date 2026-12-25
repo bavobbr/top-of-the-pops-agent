@@ -60,18 +60,38 @@ def render_markdown(text, inline=False):
     return clean_html
 
 
+def flatten(value):
+    """Turn a nested value into readable text."""
+    if isinstance(value, dict):
+        return ', '.join(f'{key}: {flatten(item)}' for key, item in value.items())
+    if isinstance(value, list):
+        return ', '.join(flatten(item) for item in value)
+    return '' if value is None else str(value)
+
+
+def render_property(value):
+    """Convert a property value to something that is safe to insert as HTML."""
+    if isinstance(value, list):
+        # Use inline=True to avoid a <p> wrapper
+        return [render_markdown(flatten(item), inline=True) for item in value]
+    if isinstance(value, (str, dict)):
+        return render_markdown(flatten(value), inline=True)
+    return value  # Numbers, booleans and null
+
+
 def render_markdown_in_result(result):
-    """Apply markdown rendering to description and properties in a result dict."""
+    """Apply markdown rendering to description and properties in a result dict.
+
+    The page inserts these as HTML. Don't trust their types: a shared link can contain
+    instructions that make the AI return something else than we asked for.
+    """
     if 'description' in result:
         result['description'] = render_markdown(result['description'])
 
-    if 'properties' in result and isinstance(result['properties'], dict):
-        for key, value in result['properties'].items():
-            if isinstance(value, list):
-                # Use inline=True for list items to avoid <p> wrapper
-                result['properties'][key] = [render_markdown(item, inline=True) for item in value]
-            elif isinstance(value, str):
-                # Use inline=True for single values
-                result['properties'][key] = render_markdown(value, inline=True)
+    if 'properties' in result:
+        properties = result['properties']
+        if not isinstance(properties, dict):
+            properties = {}
+        result['properties'] = {key: render_property(value) for key, value in properties.items()}
 
     return result

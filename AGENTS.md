@@ -137,9 +137,9 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
-├── test_app.py           # Unit tests for API error handling and details (7 tests)
-├── test_rate_limit.py    # Unit tests for per-visitor rate limits (3 tests)
-├── test_content.py       # Unit tests for markdown/language (21 tests)
+├── test_app.py           # Unit tests for API error handling and details (10 tests)
+├── test_rate_limit.py    # Unit tests for per-visitor rate limits (6 tests)
+├── test_content.py       # Unit tests for markdown/language (33 tests)
 ├── test_gemini.py        # Unit tests for JSON parsing, prompts and requests (27 tests)
 ├── test_wikipedia.py     # Unit tests for Wikipedia images (19 tests)
 └── test_integration.py   # Integration tests for API endpoints (14 tests)
@@ -243,10 +243,12 @@ gcloud run deploy top-of-the-pops --source . --region us-central1 --allow-unauth
 
 ## Security Considerations
 
-- Rate limiting per visitor IP on all API endpoints. On Cloud Run the IP is the last
-  `X-Forwarded-For` entry; adding a load balancer or CDN in front means updating
-  `trust_cloud_run_proxy` in `app.py`
+- Rate limiting per visitor IP (per /64 network for IPv6) on all API endpoints. On Cloud Run
+  the IP is the last `X-Forwarded-For` entry; adding a load balancer or CDN in front means
+  updating `trust_cloud_run_proxy` in `app.py`
 - CORS protection (same-origin only)
 - HTML sanitization for AI-generated markdown
-- Input length limits on all user inputs
+- Input length limits on all user inputs, and a 64 KB limit on requests
+- AI output is untrusted: shared links (`?category=...`) can steer the prompt. Anything shown
+  with `x-html` must go through `render_markdown_in_result` first
 - No user data persistence (session-only)

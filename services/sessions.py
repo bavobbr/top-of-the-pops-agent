@@ -1,5 +1,6 @@
 """Session management for the Top of the Pops app."""
 
+import ipaddress
 import time
 import uuid
 from flask import session
@@ -15,6 +16,22 @@ CLEANUP_INTERVAL = 100  # Run cleanup every N requests
 # Structure: {session_id: {'data': {...}, 'ip': '...', 'created_at': timestamp, 'last_access': timestamp}}
 sessions = {}
 request_counter = 0
+
+
+def get_visitor_address():
+    """Return the address that per-visitor limits apply to."""
+    address = get_remote_address()
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+
+    if ip.version == 4:
+        return address
+    if ip.ipv4_mapped:
+        return str(ip.ipv4_mapped)
+    # One IPv6 visitor usually controls a whole /64 and can switch address at will
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
 
 
 def cleanup_sessions():
@@ -46,7 +63,7 @@ def get_session_data():
         request_counter = 0
         cleanup_sessions()
 
-    client_ip = get_remote_address()
+    client_ip = get_visitor_address()
     now = time.time()
 
     if 'session_id' not in session:
