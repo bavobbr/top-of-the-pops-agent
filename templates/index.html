@@ -77,7 +77,7 @@
     <div x-data="popquiz()" x-cloak class="container mx-auto px-4 py-8 max-w-6xl">
         <!-- Header -->
         <header class="text-center mb-8">
-            <h1 @click="screen = 'input'" class="text-3xl sm:text-4xl md:text-5xl font-retro text-retro-red drop-shadow-[3px_3px_0px_rgba(0,0,0,0.3)] tracking-wide cursor-pointer hover:text-retro-darkred transition-colors">TOP OF THE POPS</h1>
+            <h1 @click="if (screen === 'study') startNewQuiz()" class="text-3xl sm:text-4xl md:text-5xl font-retro text-retro-red drop-shadow-[3px_3px_0px_rgba(0,0,0,0.3)] tracking-wide cursor-pointer hover:text-retro-darkred transition-colors">TOP OF THE POPS</h1>
             <p x-show="screen === 'input'" class="text-retro-black mt-2 text-lg">Study ranked lists with AI-generated flashcards</p>
         </header>
 
@@ -134,41 +134,6 @@
                             <option value="sv">Svenska</option>
                         </select>
                     </div>
-
-                    <!-- Suggestions -->
-                    <div x-show="suggestions.length > 0" class="mt-4">
-                        <p class="text-sm font-bold text-retro-black mb-2">Or try one of these:</p>
-                        <div class="flex flex-wrap gap-2">
-                            <template x-for="(suggestion, index) in suggestions" :key="index">
-                                <button
-                                    type="button"
-                                    @click="trackEvent('click_suggestion', { suggestion: suggestion }); category = suggestion; generateList()"
-                                    :disabled="loading"
-                                    class="px-2 py-0.5 text-xs font-bold rounded-full border border-retro-black transition-all duration-200 shadow-[1px_1px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] disabled:opacity-50"
-                                    :class="category === suggestion ? 'bg-retro-red text-white' : 'bg-retro-cream text-retro-black hover:bg-retro-yellow'"
-                                    x-text="suggestion"
-                                ></button>
-                            </template>
-                        </div>
-                    </div>
-                    <div x-show="loadingSuggestions" class="mt-4 text-sm text-retro-black">
-                        Loading suggestions...
-                    </div>
-
-                    <!-- Broad category chips -->
-                    <div class="mt-6 pt-4 border-t-2 border-retro-black/20">
-                        <p class="text-sm font-bold text-retro-black mb-2">Explore by category:</p>
-                        <div class="flex flex-wrap gap-2">
-                            <template x-for='category in {{ broad_categories|tojson }}' :key="category">
-                                <button
-                                    type="button"
-                                    @click="openSubcategoriesModal(category)"
-                                    class="px-3 py-1.5 text-sm font-bold rounded-lg border-2 border-retro-black bg-retro-yellow text-retro-black transition-all duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-retro-orange"
-                                    x-text="category"
-                                ></button>
-                            </template>
-                        </div>
-                    </div>
                 </div>
 
                 <div>
@@ -203,10 +168,51 @@
             </form>
 
             <div x-show="error" class="mt-4 p-4 bg-retro-red/20 text-retro-darkred rounded-lg border-2 border-retro-red font-bold" x-text="error"></div>
+
+            <!-- Suggestions -->
+            <div x-show="suggestions.length > 0" class="mt-8">
+                <p class="text-sm font-bold text-retro-black mb-2">Or try one of these:</p>
+                <div class="flex flex-wrap gap-2">
+                    <template x-for="(suggestion, index) in visibleSuggestions()" :key="index">
+                        <button
+                            type="button"
+                            @click="trackEvent('click_suggestion', { suggestion: suggestion }); category = suggestion; generateList()"
+                            :disabled="loading"
+                            class="px-3 py-1.5 text-sm font-bold rounded-full border border-retro-black transition-all duration-200 shadow-[1px_1px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] disabled:opacity-50"
+                            :class="category === suggestion ? 'bg-retro-red text-white' : 'bg-retro-cream text-retro-black hover:bg-retro-yellow'"
+                            x-text="suggestion"
+                        ></button>
+                    </template>
+                    <button
+                        type="button"
+                        x-show="!showAllSuggestions && suggestions.length > visibleSuggestions().length"
+                        @click="showAllSuggestions = true"
+                        class="px-3 py-1.5 text-sm font-bold text-retro-red underline"
+                    >More</button>
+                </div>
+            </div>
+            <div x-show="loadingSuggestions" class="mt-4 text-sm text-retro-black">
+                Loading suggestions...
+            </div>
+
+            <!-- Broad category chips -->
+            <div class="mt-6 pt-4 border-t-2 border-retro-black/20">
+                <p class="text-sm font-bold text-retro-black mb-2">Explore by category:</p>
+                <div class="flex flex-wrap gap-2">
+                    <template x-for='category in {{ broad_categories|tojson }}' :key="category">
+                        <button
+                            type="button"
+                            @click="openSubcategoriesModal(category)"
+                            class="px-3 py-1.5 text-sm font-bold rounded-lg border-2 border-retro-black bg-retro-yellow text-retro-black transition-all duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-retro-orange"
+                            x-text="category"
+                        ></button>
+                    </template>
+                </div>
+            </div>
         </div>
 
         <!-- Screen 2: Study -->
-        <div x-show="screen === 'study'" class="space-y-6">
+        <div x-show="screen === 'study'" @keydown.window="handleKey($event)" class="space-y-6">
             <!-- Rate limit / error banner -->
             <div x-show="error" x-transition class="p-4 bg-retro-red/20 text-retro-darkred rounded-lg border-2 border-retro-red font-bold flex items-center justify-between">
                 <span x-text="error"></span>
@@ -215,38 +221,25 @@
                 </button>
             </div>
 
-            <!-- Navigation buttons -->
+            <!-- Navigation: previous and next stay at the bottom of the screen on phones -->
             <div class="flex flex-wrap gap-2 md:gap-3 justify-center">
-                <button
-                    @click="loadNextItem"
-                    :disabled="loadingItem"
-                    class="bg-retro-red hover:bg-retro-darkred disabled:bg-red-300 text-white font-bold py-1.5 px-3 md:py-2 md:px-6 rounded-lg transition duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] md:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.3)] border-2 border-retro-black uppercase text-sm md:text-base"
-                >
-                    Next
-                </button>
-                <button
-                    @click="loadRandomItem"
-                    :disabled="loadingItem"
-                    class="bg-retro-orange hover:bg-retro-yellow text-retro-black font-bold py-1.5 px-3 md:py-2 md:px-6 rounded-lg transition duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] md:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.3)] border-2 border-retro-black uppercase text-sm md:text-base"
-                >
-                    Random
-                </button>
-                <button
-                    @click="showListModal = true"
-                    class="bg-retro-yellow hover:bg-retro-orange text-retro-black border-2 border-retro-black font-bold py-1.5 px-3 md:py-2 md:px-6 rounded-lg transition duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] md:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.3)] uppercase text-sm md:text-base"
-                >
-                    <span class="hidden sm:inline">View All</span><span class="sm:hidden">All</span>
-                </button>
-                <button
-                    @click="startNewQuiz"
-                    class="bg-white hover:bg-retro-cream text-retro-black border-2 border-retro-black font-bold py-1.5 px-3 md:py-2 md:px-6 rounded-lg transition duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] md:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.3)] uppercase text-sm md:text-base"
-                >
-                    New
-                </button>
+                <div class="fixed bottom-0 inset-x-0 z-40 flex items-center justify-between gap-3 px-4 py-3 bg-retro-cream border-t-4 border-retro-black md:static md:p-0 md:border-0">
+                    {% call ui.nav_button('loadPreviousItem', 'bg-retro-red hover:bg-retro-darkred text-white', waits=true) %}Previous{% endcall %}
+                    <span class="font-bold text-retro-black whitespace-nowrap" x-text="`${currentItemIndex + 1} of ${items.length}`"></span>
+                    {% call ui.nav_button('loadNextItem', 'bg-retro-red hover:bg-retro-darkred text-white', waits=true) %}Next{% endcall %}
+                </div>
+                {% call ui.nav_button('loadRandomItem', 'bg-retro-orange hover:bg-retro-yellow text-retro-black', waits=true) %}Random{% endcall %}
+                {% call ui.nav_button('showListModal = true', 'bg-retro-yellow hover:bg-retro-orange text-retro-black') %}<span class="hidden sm:inline">View </span>All{% endcall %}
+                {% call ui.nav_button('share', 'bg-white hover:bg-retro-cream text-retro-black') %}<span x-text="linkCopied ? 'Copied!' : 'Share'"></span>{% endcall %}
+                {% call ui.nav_button('startNewQuiz', 'bg-white hover:bg-retro-cream text-retro-black') %}New topic{% endcall %}
             </div>
 
             <!-- Current item card -->
-            <div class="bg-white rounded-xl shadow-[5px_5px_0px_0px_rgba(0,0,0,0.2)] border-4 border-retro-black overflow-hidden relative">
+            <div
+                @touchstart.passive="startSwipe($event)"
+                @touchend.passive="endSwipe($event)"
+                class="bg-white rounded-xl shadow-[5px_5px_0px_0px_rgba(0,0,0,0.2)] border-4 border-retro-black overflow-hidden relative"
+            >
                 <!-- Loading indicator overlay -->
                 <div x-show="loadingItem" class="absolute top-4 right-4 z-20 bg-retro-red text-white px-4 py-2 rounded-full border-2 border-retro-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] flex items-center gap-2">
                     {{ ui.spinner('h-5 w-5') }}
@@ -462,7 +455,7 @@
     </div>
 
     <!-- Footer -->
-    <footer class="mt-12 pb-6 text-center text-sm text-retro-black/60">
+    <footer class="mt-12 pb-24 md:pb-6 text-center text-sm text-retro-black/60">
         <p>
             Made by Bavo Bruylandt
             <span class="mx-2">•</span>

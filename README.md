@@ -8,7 +8,8 @@ An AI-powered visual learning application that helps users study ranked lists ac
 - **AI-Generated Content**: Uses Google's Gemini 3.5 Flash-Lite model to create ranked lists with contextually relevant properties
 - **Multi-Language Support**: Content available in 20 languages (English, Spanish, French, German, Dutch, Japanese, Chinese, and more)
 - **Visual Flashcards**: Displays items with up to 3 images fetched from Wikipedia, descriptions, and structured facts
-- **Interactive Navigation**: Browse items sequentially, randomly, or via an item list modal
+- **Interactive Navigation**: Browse items with buttons, arrow keys or swiping, randomly, or via an item list modal
+- **Shareable Quizzes**: Each quiz has its own link, and the browser's Back and Forward buttons work
 - **Smart Image Selection**: AI finds the right Wikipedia article and picks its most recognisable images
 - **URL Sharing**: Share quizzes via URL parameters (category, count, language)
 - **Fast Navigation**: Loads the next flashcard in advance, and shares generated content between visitors
@@ -75,10 +76,10 @@ flowchart TD
     I --> K[Load first item details]
     K --> L[Display flashcard, load the next one in advance]
     L --> M{User action}
-    M -->|Next| N[Load next item]
+    M -->|Next / Previous| N[Load next or previous item]
     M -->|Random| O[Load random item]
     M -->|Select from list| P[Load selected item]
-    M -->|New Quiz| F
+    M -->|New topic| F
     N --> L
     O --> L
     P --> L

@@ -5,6 +5,9 @@ function trackEvent(eventName, params = {}) {
     }
 }
 
+const SUGGESTIONS_SHOWN = 6;
+const MIN_SWIPE = 60; // Pixels
+
 function popquiz() {
     return {
         // State
@@ -25,47 +28,60 @@ function popquiz() {
         currentItemIndex: 0,
         cards: {}, // Requests for item details by index, so each card is loaded once
         suggestions: [],
+        quizQuery: '', // Address of the loaded quiz
+        listRequests: 0,
 
         // UI
         showListModal: false,
         showAboutModal: false,
         showSubcategoriesModal: false,
+        showAllSuggestions: false,
         selectedImageIndex: 0,
+        linkCopied: false,
+        swipeStart: null,
 
         // Broad categories
         selectedBroadCategory: '',
         subcategories: [],
         loadingSubcategories: false,
 
-        // Initialize - check URL params for shared quiz
         init() {
-            const params = new URLSearchParams(window.location.search);
-            const sharedCategory = params.get('category');
-            const sharedCount = params.get('count');
-            const sharedLang = params.get('lang');
+            window.addEventListener('popstate', () => this.openAddress());
+            this.openAddress();
+        },
 
-            if (sharedCategory) {
-                this.category = sharedCategory;
-                if (sharedCount) this.count = Math.min(Math.max(parseInt(sharedCount) || 20, 5), 50);
-                if (sharedLang) this.language = sharedLang;
-                // Auto-generate the quiz
+        // Show what belongs to the address: a shared link, or after Back and Forward
+        openAddress() {
+            this.showListModal = this.showAboutModal = this.showSubcategoriesModal = false;
+            const params = new URLSearchParams(window.location.search);
+            const category = params.get('category');
+
+            if (!category) {
+                this.listRequests++; // Ignore a quiz that is still being generated
+                this.loading = false;
+                this.screen = 'input';
+                return;
+            }
+
+            this.category = category;
+            this.count = Math.min(Math.max(parseInt(params.get('count')) || 20, 5), 50);
+            this.language = params.get('lang') || 'en';
+            if (window.location.search === this.quizQuery) {
+                this.screen = 'study';
+            } else {
                 this.generateList();
             }
         },
 
-        // Update URL with current quiz params
-        updateUrl() {
-            const params = new URLSearchParams();
-            params.set('category', this.category);
-            params.set('count', this.count);
+        // Put the current quiz in the address, so it can be shared and Back works
+        updateAddress() {
+            const params = new URLSearchParams({ category: this.category, count: this.count });
             if (this.language !== 'en') params.set('lang', this.language);
-            const newUrl = `${window.location.pathname}?${params.toString()}`;
-            history.replaceState({}, '', newUrl);
-        },
+            this.quizQuery = `?${params}`;
 
-        // Clear URL params
-        clearUrl() {
-            history.replaceState({}, '', window.location.pathname);
+            const isOpenedFromAddress = new URLSearchParams(window.location.search).has('category');
+            const change = isOpenedFromAddress ? 'replaceState' : 'pushState';
+            history[change]({}, '', window.location.pathname + this.quizQuery);
         },
 
         // Methods
@@ -86,6 +102,12 @@ function popquiz() {
             } finally {
                 this.loadingSuggestions = false;
             }
+        },
+
+        visibleSuggestions() {
+            return this.showAllSuggestions
+                ? this.suggestions
+                : this.suggestions.slice(0, SUGGESTIONS_SHOWN);
         },
 
         async openSubcategoriesModal(broadCategory) {
@@ -128,8 +150,10 @@ function popquiz() {
         },
 
         async generateList() {
+            const request = ++this.listRequests;
             this.loading = true;
             this.error = null;
+            window.scrollTo(0, 0); // Progress and errors are shown near the top
 
             try {
                 const response = await fetch('/api/generate-list', {
@@ -143,6 +167,7 @@ function popquiz() {
                 });
 
                 const data = await response.json();
+                if (request !== this.listRequests) return;
 
                 if (response.status === 429) {
                     throw new Error(data.message || "You're going too fast! Please wait a moment before trying again.");
@@ -165,16 +190,15 @@ function popquiz() {
                     item_count: this.items.length
                 });
 
-                // Update URL for sharing
-                this.updateUrl();
+                this.updateAddress();
 
                 // Start at item #1
                 await this.loadItem(0);
 
             } catch (err) {
-                this.error = err.message;
+                if (request === this.listRequests) this.error = err.message;
             } finally {
-                this.loading = false;
+                if (request === this.listRequests) this.loading = false;
             }
         },
 
@@ -230,6 +254,7 @@ function popquiz() {
             this.loadingItem = true;
             this.currentItemIndex = index;
             this.selectedImageIndex = 0;
+            window.scrollTo(0, 0);
 
             try {
                 const card = await this.fetchCard(index);
@@ -259,6 +284,55 @@ function popquiz() {
             const nextIndex = (this.currentItemIndex + 1) % this.items.length;
             trackEvent('navigate_item', { method: 'next', item_index: nextIndex });
             await this.loadItem(nextIndex);
+        },
+
+        async loadPreviousItem() {
+            const previousIndex = (this.currentItemIndex + this.items.length - 1) % this.items.length;
+            trackEvent('navigate_item', { method: 'previous', item_index: previousIndex });
+            await this.loadItem(previousIndex);
+        },
+
+        async handleKey(event) {
+            const isShortcut = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+            const isBusy = this.screen !== 'study' || this.showListModal || this.loadingItem;
+            if (isShortcut || isBusy) return;
+
+            if (event.key === 'ArrowRight') await this.loadNextItem();
+            if (event.key === 'ArrowLeft') await this.loadPreviousItem();
+        },
+
+        startSwipe({ touches }) {
+            // Two fingers means zooming
+            this.swipeStart = touches.length === 1
+                ? { x: touches[0].clientX, y: touches[0].clientY }
+                : null;
+        },
+
+        async endSwipe({ changedTouches }) {
+            if (!this.swipeStart || this.loadingItem) return;
+            const x = changedTouches[0].clientX - this.swipeStart.x;
+            const y = changedTouches[0].clientY - this.swipeStart.y;
+            this.swipeStart = null;
+
+            const isSideways = Math.abs(x) > MIN_SWIPE && Math.abs(x) > 2 * Math.abs(y);
+            if (isSideways) await (x < 0 ? this.loadNextItem() : this.loadPreviousItem());
+        },
+
+        async share() {
+            const url = window.location.href;
+            trackEvent('share', { category: this.categoryDisplay });
+            try {
+                if (navigator.share) {
+                    await navigator.share({ title: `Top of the Pops: ${this.categoryDisplay}`, url });
+                } else {
+                    await navigator.clipboard.writeText(url);
+                    this.linkCopied = true;
+                    setTimeout(() => { this.linkCopied = false; }, 2000);
+                }
+            } catch (err) {
+                // AbortError means the visitor closed the share menu
+                if (err.name !== 'AbortError') window.prompt('Copy this link:', url);
+            }
         },
 
         async loadRandomItem() {
@@ -291,7 +365,8 @@ function popquiz() {
             this.currentItemIndex = 0;
             this.category = '';
             this.error = null;
-            this.clearUrl();
+            this.quizQuery = '';
+            history.pushState({}, '', window.location.pathname);
         }
     };
 }

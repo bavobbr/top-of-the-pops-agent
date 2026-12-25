@@ -20,7 +20,7 @@ popquiz/
 ├── requirements.txt    # Python dependencies
 ├── templates/
 │   ├── index.html      # Single-page frontend (Alpine.js + Tailwind CSS)
-│   └── _ui.html        # Jinja macros for repeated parts (pop-up, icons)
+│   └── _ui.html        # Jinja macros for repeated parts (pop-up, buttons, icons)
 ├── static/
 │   ├── app.js          # Alpine.js component logic
 │   ├── favicon.svg     # App icon
@@ -63,6 +63,8 @@ fixed = re.sub(pattern, replacement, text)
 - **State**: All state in the component object, no external stores
 - **Async**: Use async/await for API calls
 - **Error handling**: Try/catch with user-friendly error messages
+- **Address**: A quiz has its own address (`?category=...`). `openAddress()` shows what belongs to
+  it, `updateAddress()` changes it; change screens through these so Back keeps working
 
 ### HTML (templates/index.html)
 
@@ -146,7 +148,7 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
-├── app.test.js           # Unit tests for loading cards in static/app.js (8 tests)
+├── app.test.js           # Unit tests for cards, navigation and sharing in static/app.js (24 tests)
 ├── test_app.py           # Unit tests for API error handling, details and caching (20 tests)
 ├── test_cache.py         # Unit tests for the shared cache (2 tests)
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (6 tests)

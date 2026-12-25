@@ -19,6 +19,16 @@
 </svg>
 {% endmacro %}
 
+{# "waits" disables the button while a card is loading #}
+{% macro nav_button(action, colors, waits=false) %}
+<button
+    @click="{{ action }}"
+    {% if waits %}:disabled="loadingItem"{% endif %}
+
+    class="{{ colors }} disabled:opacity-50 font-bold py-2 px-3 md:px-6 rounded-lg transition duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] md:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.3)] border-2 border-retro-black uppercase text-sm md:text-base"
+>{{ caller() }}</button>
+{% endmacro %}
+
 {# "show" is the state variable that opens the pop-up. "title" is HTML, so never pass user input. #}
 {% macro modal(show, title, size, header='bg-retro-red', text='text-white', hover='hover:text-retro-yellow') %}
 <div
