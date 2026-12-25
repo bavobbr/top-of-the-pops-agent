@@ -4,7 +4,7 @@ This document helps AI coding agents (Claude, Codex, Gemini, etc.) understand th
 
 ## Project Overview
 
-**Top of the Pops** is a Flask-based visual learning app that generates quizzes using Google's Gemini AI and fetches images from Wikipedia. It's a monolithic single-page application with server-side session management.
+**Top of the Pops** is a Flask-based visual learning app that generates quizzes using Google's Gemini AI and fetches images from Wikipedia. It's a monolithic single-page application. The server keeps no visitor state.
 
 ## Architecture
 
@@ -13,13 +13,14 @@ popquiz/
 ├── app.py              # Flask routes and app setup (~190 lines)
 ├── services/           # Backend service modules
 │   ├── __init__.py
-│   ├── sessions.py     # Session management (~70 lines)
+│   ├── cache.py        # Shared cache for AI answers (~30 lines)
 │   ├── gemini.py       # Gemini AI integration (~250 lines)
 │   ├── wikipedia.py    # Wikipedia image fetching (~150 lines)
 │   └── content.py      # Markdown rendering, language support (~70 lines)
 ├── requirements.txt    # Python dependencies
 ├── templates/
-│   └── index.html      # Single-page frontend (Alpine.js + Tailwind CSS)
+│   ├── index.html      # Single-page frontend (Alpine.js + Tailwind CSS)
+│   └── _ui.html        # Jinja macros for repeated parts (pop-up, icons)
 ├── static/
 │   ├── app.js          # Alpine.js component logic
 │   ├── favicon.svg     # App icon
@@ -30,7 +31,7 @@ popquiz/
 
 ### Service Modules
 
-- **services/sessions.py**: In-memory session storage, cleanup, per-IP limits
+- **services/cache.py**: In-memory cache for AI answers, shared by all visitors
 - **services/gemini.py**: AI model configuration, prompt generation, JSON parsing, choosing images
 - **services/wikipedia.py**: Finding the article, listing its images, resized image URLs
 - **services/content.py**: Markdown→HTML conversion, language instructions
@@ -65,7 +66,7 @@ fixed = re.sub(pattern, replacement, text)
 
 ### HTML (templates/index.html)
 
-- **Templating**: Jinja2 (minimal usage, mostly static)
+- **Templating**: Jinja2 (minimal usage; macros in `_ui.html` for repeated parts)
 - **Styling**: Tailwind CSS via CDN, inline classes
 - **Reactivity**: Alpine.js directives (x-data, x-show, x-for, @click, etc.)
 - **No build step**: All dependencies loaded via CDN
@@ -83,13 +84,18 @@ return jsonify({'key': 'value'}), 200
 return jsonify({'error': 'message'}), 400  # or 429, 500
 ```
 
-### Session Management
+### Caching
 
-Server-side sessions with in-memory storage:
+AI answers are cached in memory and shared by all visitors. The key must contain everything a
+visitor can put in the prompt; otherwise one visitor's answer shows up in another's quiz:
 ```python
-session_data = get_session_data()  # Returns dict for current session
-session_data['key'] = value        # Automatically persisted
+key = ('details', item, category, language, tuple(properties))
+if result := cache.get(key):
+    return jsonify(result)
 ```
+
+The browser also keeps the cards of the current quiz and loads the next one in advance
+(`fetchCard` and `preloadNextCard` in `static/app.js`).
 
 ### Gemini AI Calls
 
@@ -126,7 +132,10 @@ pytest
 pytest --cov=services --cov=app --cov-report=term-missing
 
 # Run only unit tests (no API key needed)
-pytest tests/test_app.py tests/test_rate_limit.py tests/test_content.py tests/test_gemini.py tests/test_wikipedia.py
+pytest tests/test_app.py tests/test_cache.py tests/test_rate_limit.py tests/test_content.py tests/test_gemini.py tests/test_wikipedia.py
+
+# Run frontend tests (requires Node.js, no packages)
+node --test tests/app.test.js
 
 # Run integration tests (requires GOOGLE_AI_STUDIO_KEY)
 pytest tests/test_integration.py
@@ -137,12 +146,14 @@ pytest tests/test_integration.py
 ```
 tests/
 ├── conftest.py           # Pytest fixtures (Flask test client)
-├── test_app.py           # Unit tests for API error handling and details (10 tests)
+├── app.test.js           # Unit tests for loading cards in static/app.js (8 tests)
+├── test_app.py           # Unit tests for API error handling, details and caching (20 tests)
+├── test_cache.py         # Unit tests for the shared cache (2 tests)
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (6 tests)
 ├── test_content.py       # Unit tests for markdown/language (33 tests)
 ├── test_gemini.py        # Unit tests for JSON parsing, prompts and requests (27 tests)
-├── test_wikipedia.py     # Unit tests for Wikipedia images (19 tests)
-└── test_integration.py   # Integration tests for API endpoints (14 tests)
+├── test_wikipedia.py     # Unit tests for Wikipedia images (20 tests)
+└── test_integration.py   # Integration tests for API endpoints (17 tests)
 ```
 
 ### Test Categories
@@ -238,7 +249,7 @@ gcloud run deploy top-of-the-pops --source . --region us-central1 --allow-unauth
 
 ## Known Limitations
 
-1. **No database**: Sessions stored in memory, lost on restart
+1. **No database**: The cache is kept in memory and lost on restart
 2. **No auth**: Public API, protected only by rate limiting
 
 ## Security Considerations
@@ -251,4 +262,4 @@ gcloud run deploy top-of-the-pops --source . --region us-central1 --allow-unauth
 - Input length limits on all user inputs, and a 64 KB limit on requests
 - AI output is untrusted: shared links (`?category=...`) can steer the prompt. Anything shown
   with `x-html` must go through `render_markdown_in_result` first
-- No user data persistence (session-only)
+- No visitor data is stored on the server

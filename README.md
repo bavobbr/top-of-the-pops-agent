@@ -11,7 +11,7 @@ An AI-powered visual learning application that helps users study ranked lists ac
 - **Interactive Navigation**: Browse items sequentially, randomly, or via an item list modal
 - **Smart Image Selection**: AI finds the right Wikipedia article and picks its most recognisable images
 - **URL Sharing**: Share quizzes via URL parameters (category, count, language)
-- **Session Caching**: Caches item details per session for performance
+- **Fast Navigation**: Loads the next flashcard in advance, and shares generated content between visitors
 - **AI Category Suggestions**: Provides 20 diverse category ideas on the home screen
 - **Markdown Rendering**: AI-generated content rendered with proper formatting (bold, italics, lists)
 - **Wikipedia Attribution**: Shows source page and links to Wikipedia for further reading
@@ -43,7 +43,7 @@ An AI-powered visual learning application that helps users study ranked lists ac
 popquiz/
 ├── app.py                  # Flask routes and app setup
 ├── services/               # Backend service modules
-│   ├── sessions.py         # Session management
+│   ├── cache.py            # Shared cache for AI answers
 │   ├── gemini.py           # Gemini AI integration
 │   ├── wikipedia.py        # Wikipedia image fetching
 │   └── content.py          # Markdown rendering, language support
@@ -51,12 +51,13 @@ popquiz/
 ├── .env                    # Environment config (GOOGLE_AI_STUDIO_KEY)
 ├── Dockerfile              # Cloud Run deployment config
 ├── templates/
-│   └── index.html          # Single-page application
+│   ├── index.html          # Single-page application
+│   └── _ui.html            # Repeated page parts (pop-up, icons)
 └── static/
     └── app.js              # Alpine.js frontend logic
 ```
 
-**Pattern**: Modular Flask app with a single-page frontend. Backend split into focused service modules. Session state stored server-side with unique session IDs.
+**Pattern**: Modular Flask app with a single-page frontend. Backend split into focused service modules. The server keeps no visitor state: the browser sends the category, language and properties with each request, and AI answers are cached in memory for all visitors.
 
 ### Quiz Flow
 
@@ -70,10 +71,9 @@ flowchart TD
     E --> F[User selects/enters category]
     F --> G[User sets item count 5-50]
     G --> H[Click 'Start Learning']
-    H --> I[Gemini AI: Generate ranked list + properties]
-    I --> J[Store in session]
-    J --> K[Load first item details]
-    K --> L[Display flashcard]
+    H --> I[Gemini AI: Generate ranked list + properties, or use cached list]
+    I --> K[Load first item details]
+    K --> L[Display flashcard, load the next one in advance]
     L --> M{User action}
     M -->|Next| N[Load next item]
     M -->|Random| O[Load random item]
@@ -97,7 +97,7 @@ sequenceDiagram
     U->>F: Click item / Next / Random
     F->>B: POST /api/get-item-details
 
-    Note over B: Check session cache
+    Note over B: Check shared cache
 
     alt Cached
         B-->>F: Return cached result
@@ -123,7 +123,7 @@ sequenceDiagram
         B->>W: Get resized image URLs (imageinfo API)
         W-->>B: Final image URLs
 
-        Note over B: Cache result in session (unless images failed)
+        Note over B: Cache result (unless images failed)
         B-->>F: {name, description, properties, images, image_source}
     end
 
@@ -178,7 +178,7 @@ Returns up to 3 images along with metadata:
 - **CORS Protection**: API endpoints reject cross-origin requests
 - **Input Validation**: Category and item inputs are length-limited and sanitized
 - **HTML Sanitization**: Markdown output sanitized with Bleach (whitelist: `strong`, `em`, `p`, `ul`, `ol`, `li`, `br`)
-- **Session Management**: Server-side sessions with automatic expiry and per-IP limits
+- **No Visitor Data**: No sessions or session cookies; the cache only holds generated content
 - **Security Headers**: X-Frame-Options and X-Content-Type-Options set on all responses
 
 ## Setup

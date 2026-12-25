@@ -200,29 +200,6 @@ class TestGetItemDetailsEndpoint:
         assert response1.get_json() == response2.get_json()
 
 
-class TestBroadCategoriesEndpoint:
-    """Tests for /api/broad-categories endpoint."""
-
-    def test_broad_categories_returns_list(self, client):
-        """Should return a list of broad categories."""
-        response = client.get('/api/broad-categories')
-        assert response.status_code == 200
-
-        data = response.get_json()
-        assert 'categories' in data
-        assert isinstance(data['categories'], list)
-        assert len(data['categories']) == 16
-
-    def test_broad_categories_are_strings(self, client):
-        """All categories should be strings."""
-        response = client.get('/api/broad-categories')
-        data = response.get_json()
-
-        for category in data['categories']:
-            assert isinstance(category, str)
-            assert len(category) > 0
-
-
 class TestSubcategoriesEndpoint:
     """Integration tests for /api/subcategories endpoint."""
 

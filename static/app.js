@@ -23,6 +23,7 @@ function popquiz() {
         categoryDisplay: '',
         currentItem: null,
         currentItemIndex: 0,
+        cards: {}, // Requests for item details by index, so each card is loaded once
         suggestions: [],
 
         // UI
@@ -32,7 +33,6 @@ function popquiz() {
         selectedImageIndex: 0,
 
         // Broad categories
-        broadCategories: [],
         selectedBroadCategory: '',
         subcategories: [],
         loadingSubcategories: false,
@@ -43,9 +43,6 @@ function popquiz() {
             const sharedCategory = params.get('category');
             const sharedCount = params.get('count');
             const sharedLang = params.get('lang');
-
-            // Load broad categories
-            this.loadBroadCategories();
 
             if (sharedCategory) {
                 this.category = sharedCategory;
@@ -88,16 +85,6 @@ function popquiz() {
                 console.error('Failed to load suggestions:', err);
             } finally {
                 this.loadingSuggestions = false;
-            }
-        },
-
-        async loadBroadCategories() {
-            try {
-                const response = await fetch('/api/broad-categories');
-                const data = await response.json();
-                this.broadCategories = data.categories || [];
-            } catch (err) {
-                console.error('Failed to load broad categories:', err);
             }
         },
 
@@ -167,6 +154,7 @@ function popquiz() {
 
                 this.items = data.items || [];
                 this.properties = data.properties || [];
+                this.cards = {};
                 this.categoryDisplay = this.category;
                 this.screen = 'study';
 
@@ -190,48 +178,79 @@ function popquiz() {
             }
         },
 
+        fetchCard(index) {
+            const cards = this.cards;
+            cards[index] ??= this.requestCard(index).then(card => {
+                // Images failed temporarily, so try again next time
+                if (card.image_status === 'error') delete cards[index];
+                return card;
+            }, err => {
+                delete cards[index];
+                throw err;
+            });
+            return cards[index];
+        },
+
+        async requestCard(index) {
+            const response = await fetch('/api/get-item-details', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    item: this.items[index],
+                    category: this.categoryDisplay,
+                    properties: this.properties,
+                    language: this.language
+                })
+            });
+            const data = await response.json();
+            if (response.ok) return data;
+
+            const err = new Error(data.message || data.error || 'Failed to load item details');
+            err.isRateLimit = response.status === 429;
+            throw err;
+        },
+
+        // Load the next card and its first image while the visitor reads this one
+        async preloadNextCard() {
+            try {
+                const card = await this.fetchCard((this.currentItemIndex + 1) % this.items.length);
+                if (card.images?.length) new Image().src = card.images[0];
+            } catch (err) {
+                // Not needed yet; it is loaded again when the visitor gets there
+            }
+        },
+
         async loadItem(index) {
             if (index < 0 || index >= this.items.length) return;
+
+            const cards = this.cards;
+            // The visitor may choose another card or quiz while this one loads
+            const isCurrent = () => this.cards === cards && this.currentItemIndex === index;
 
             this.loadingItem = true;
             this.currentItemIndex = index;
             this.selectedImageIndex = 0;
 
             try {
-                const response = await fetch('/api/get-item-details', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        item: this.items[index],
-                        category: this.categoryDisplay,
-                        properties: this.properties,
-                        language: this.language
-                    })
-                });
-
-                const data = await response.json();
-
-                if (response.status === 429) {
-                    this.error = data.message || "You're going too fast! Please wait a moment before trying again.";
-                    return;
-                }
-
-                if (!response.ok) {
-                    throw new Error(data.error || 'Failed to load item details');
-                }
-
-                this.currentItem = data;
+                const card = await this.fetchCard(index);
+                if (!isCurrent()) return;
+                this.currentItem = card;
                 this.error = null;
-
+                this.preloadNextCard();
             } catch (err) {
-                this.currentItem = {
-                    name: this.items[index],
-                    description: 'Unable to load details: ' + err.message,
-                    properties: {},
-                    images: []
-                };
+                if (!isCurrent()) return;
+                if (err.isRateLimit) {
+                    this.error = err.message;
+                } else {
+                    this.currentItem = {
+                        name: this.items[index],
+                        description: 'Unable to load details: ' + err.message,
+                        properties: {},
+                        images: []
+                    };
+                }
             } finally {
-                this.loadingItem = false;
+                if (isCurrent()) this.loadingItem = false;
             }
         },
 
@@ -266,6 +285,8 @@ function popquiz() {
             this.screen = 'input';
             this.items = [];
             this.properties = [];
+            this.cards = {};
+            this.loadingItem = false;
             this.currentItem = null;
             this.currentItemIndex = 0;
             this.category = '';

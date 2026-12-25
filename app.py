@@ -1,14 +1,16 @@
 """Top of the Pops - AI-powered visual learning application."""
 
+import ipaddress
 import os
 from functools import partial
 from urllib.parse import urlparse
 from flask import Flask, render_template, request, jsonify
 from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services.sessions import get_session_data, get_visitor_address
+from services.cache import Cache
 from services.gemini import (
     choose_images, generate_suggestions, generate_subcategories, generate_item_list,
     generate_item_details
@@ -27,12 +29,30 @@ def trust_cloud_run_proxy(flask_app):
         flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1)
 
 
+def get_visitor_address():
+    """Return the address that per-visitor limits apply to."""
+    address = get_remote_address()
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+
+    if ip.version == 4:
+        return address
+    if ip.ipv4_mapped:
+        return str(ip.ipv4_mapped)
+    # One IPv6 visitor usually controls a whole /64 and can switch address at will
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
+
+
 app = Flask(__name__)
-app.secret_key = os.urandom(24)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024  # Parsing huge JSON can use up all memory
 trust_cloud_run_proxy(app)
 
 AI_ERROR_MESSAGE = "We couldn't generate this right now. Please try again later."
+
+# Keys must contain everything a visitor can put in the prompt, because entries are shared
+cache = Cache(max_entries=2000)
 
 # Rate limiting configuration
 limiter = Limiter(
@@ -85,7 +105,7 @@ def set_security_headers(response):
 @app.route('/')
 def index():
     """Serve the main page."""
-    return render_template('index.html')
+    return render_template('index.html', broad_categories=BROAD_CATEGORIES)
 
 
 # Cache for suggestions
@@ -127,12 +147,6 @@ BROAD_CATEGORIES = [
 ]
 
 
-@app.route('/api/broad-categories')
-def get_broad_categories():
-    """Get the list of broad categories for exploration."""
-    return jsonify({'categories': BROAD_CATEGORIES})
-
-
 @app.route('/api/subcategories', methods=['POST'])
 @limiter.limit("20 per minute")
 def get_subcategories():
@@ -146,23 +160,15 @@ def get_subcategories():
     if category not in BROAD_CATEGORIES:
         return jsonify({'error': 'Invalid broad category'}), 400
 
-    session_data = get_session_data()
-
-    # Initialize subcategory cache if needed
-    if 'subcategory_cache' not in session_data:
-        session_data['subcategory_cache'] = {}
-
-    # Check cache
-    if category in session_data['subcategory_cache']:
-        return jsonify({'suggestions': session_data['subcategory_cache'][category]})
+    key = ('subcategories', category)
+    if suggestions := cache.get(key):
+        return jsonify({'suggestions': suggestions})
 
     try:
         result = generate_subcategories(category)
         suggestions = result.get('suggestions', [])[:10]
-
-        # Cache per session
-        session_data['subcategory_cache'][category] = suggestions
-
+        if suggestions:
+            cache.set(key, suggestions)
         return jsonify({'suggestions': suggestions})
 
     except Exception as e:
@@ -186,19 +192,16 @@ def generate_list():
     if len(category.strip()) < 2:
         return jsonify({'error': 'Category must be at least 2 characters'}), 400
 
+    key = ('list', category, count, language)
+    if result := cache.get(key):
+        return jsonify(result)
+
     language_instruction = get_language_instruction(language)
 
     try:
         result = generate_item_list(category, count, language_instruction)
-
-        # Store in session
-        session_data = get_session_data()
-        session_data['category'] = category
-        session_data['language'] = language
-        session_data['items'] = result.get('items', [])
-        session_data['properties'] = result.get('properties', [])
-        session_data['details_cache'] = {}
-
+        if result.get('items'):
+            cache.set(key, result)
         return jsonify(result)
 
     except Exception as e:
@@ -212,7 +215,7 @@ def get_item_details():
     """Get details for a specific item including images."""
     data = request.json
     item = data.get('item', '')[:200]
-    category = data.get('category', '')[:200]
+    category = data.get('category', '')[:200] or 'general'
     properties = data.get('properties', [])[:10]
     language = data.get('language', 'en')[:5]
 
@@ -222,19 +225,9 @@ def get_item_details():
     # Validate properties
     properties = [str(p)[:50] for p in properties if isinstance(p, str)]
 
-    session_data = get_session_data()
-
-    # Check cache
-    if item in session_data['details_cache']:
-        return jsonify(session_data['details_cache'][item])
-
-    # Use session data if not provided
-    if not category:
-        category = session_data.get('category', 'general')
-    if not properties:
-        properties = session_data.get('properties', [])
-    if language == 'en':
-        language = session_data.get('language', 'en')
+    key = ('details', item, category, language, tuple(properties))
+    if result := cache.get(key):
+        return jsonify(result)
 
     language_instruction = get_language_instruction(language)
 
@@ -259,11 +252,11 @@ def get_item_details():
 
         # Leave temporary image failures out of the cache so the next visit retries
         if image_result['status'] != 'error':
-            session_data['details_cache'][item] = result
+            cache.set(key, result)
 
         return jsonify(result)
 
-    except (ValueError, Exception) as e:
+    except Exception as e:
         print(f"Error getting details for '{item}': {e}")
         return jsonify({'error': AI_ERROR_MESSAGE}), 500
 

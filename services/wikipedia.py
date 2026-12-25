@@ -23,6 +23,10 @@ ARTICLE_PROPS = {
     'pilicense': 'any',
 }
 
+# Keeps connections open, which saves about 100 ms per request
+http = requests.Session()
+http.headers['User-Agent'] = USER_AGENT
+
 MAX_ATTEMPTS = 3
 RETRY_DELAY = 0.5  # Seconds, doubled after each attempt
 
@@ -31,8 +35,7 @@ def get_json(url, params=None):
     """GET a JSON response, retrying failures that are likely to be temporary."""
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            response = requests.get(
-                url, params=params, headers={'User-Agent': USER_AGENT}, timeout=5)
+            response = http.get(url, params=params, timeout=5)
             response.raise_for_status()
             return response.json()
         except requests.RequestException as e:

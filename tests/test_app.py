@@ -1,8 +1,12 @@
 """Unit tests for API error handling (no external dependencies)."""
 
+import json
+import re
+
 import pytest
 
 import app as app_module
+from services.cache import Cache
 
 PROVIDER_ERROR = '429 Your prepayment credits are depleted. See https://aistudio.google.com/billing'
 
@@ -15,6 +19,11 @@ def raise_provider_error(*args, **kwargs):
 def no_rate_limit(monkeypatch):
     """Keep these requests from using up the integration tests' rate limits."""
     monkeypatch.setattr(app_module.limiter, 'enabled', False)
+
+
+@pytest.fixture(autouse=True)
+def empty_cache(monkeypatch):
+    monkeypatch.setattr(app_module, 'cache', Cache(max_entries=100))
 
 
 @pytest.mark.parametrize('function_name, url, payload', [
@@ -100,3 +109,64 @@ def test_oversized_request_is_refused(client, url):
 
     assert response.status_code == 413
     assert response.get_json() == {'error': 'Request is too large'}
+
+
+CARD = {'item': 'Mercury', 'category': 'planets', 'properties': ['size'], 'language': 'en'}
+
+
+def test_details_are_shared_between_visitors(app, monkeypatch, details_calls):
+    stub_images(monkeypatch, 'success')
+
+    answers = [app.test_client().post('/api/get-item-details', json=CARD).get_json()
+               for _ in range(2)]
+
+    assert answers[0] == answers[1]
+    assert len(details_calls) == 1
+
+
+@pytest.mark.parametrize('difference', [
+    {'category': 'elements'}, {'properties': ['colour']}, {'language': 'nl'}])
+def test_details_for_another_quiz_are_kept_apart(client, monkeypatch, details_calls, difference):
+    """Mercury is a planet in one quiz and an element in another."""
+    stub_images(monkeypatch, 'success')
+
+    client.post('/api/get-item-details', json=CARD)
+    client.post('/api/get-item-details', json={**CARD, **difference})
+
+    assert len(details_calls) == 2
+
+
+@pytest.mark.parametrize('function_name, url, payload, answer', [
+    ('generate_item_list', '/api/generate-list', {'category': 'bands', 'count': 5},
+     {'items': ['Queen'], 'properties': ['genre']}),
+    ('generate_subcategories', '/api/subcategories', {'category': 'Music'},
+     {'suggestions': ['80s bands']}),
+])
+@pytest.mark.parametrize('is_empty, expected_calls', [(False, 1), (True, 2)])
+def test_answers_are_shared_unless_empty(
+        app, monkeypatch, function_name, url, payload, answer, is_empty, expected_calls):
+    calls = []
+
+    def fake_generate(*args):
+        calls.append(args)
+        return {key: [] for key in answer} if is_empty else answer
+
+    monkeypatch.setattr(app_module, function_name, fake_generate)
+
+    answers = [app.test_client().post(url, json=payload).get_json() for _ in range(2)]
+
+    assert answers[0] == answers[1]
+    assert len(calls) == expected_calls
+
+
+def test_page_shows_the_broad_categories(client):
+    page = client.get('/').get_data(as_text=True)
+
+    listed = re.search(r"x-for='category in (.*?)'", page)[1]
+    assert json.loads(listed) == app_module.BROAD_CATEGORIES
+
+
+def test_no_cookies_are_set(client):
+    response = client.post('/api/generate-list', json={'category': ''})
+
+    assert 'Set-Cookie' not in response.headers

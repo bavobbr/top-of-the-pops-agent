@@ -1,3 +1,4 @@
+{% import '_ui.html' as ui %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -155,15 +156,15 @@
                     </div>
 
                     <!-- Broad category chips -->
-                    <div x-show="broadCategories.length > 0" class="mt-6 pt-4 border-t-2 border-retro-black/20">
+                    <div class="mt-6 pt-4 border-t-2 border-retro-black/20">
                         <p class="text-sm font-bold text-retro-black mb-2">Explore by category:</p>
                         <div class="flex flex-wrap gap-2">
-                            <template x-for="(cat, index) in broadCategories" :key="'broad-'+index">
+                            <template x-for='category in {{ broad_categories|tojson }}' :key="category">
                                 <button
                                     type="button"
-                                    @click="openSubcategoriesModal(cat)"
+                                    @click="openSubcategoriesModal(category)"
                                     class="px-3 py-1.5 text-sm font-bold rounded-lg border-2 border-retro-black bg-retro-yellow text-retro-black transition-all duration-200 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-retro-orange"
-                                    x-text="cat"
+                                    x-text="category"
                                 ></button>
                             </template>
                         </div>
@@ -195,10 +196,7 @@
                 >
                     <span x-show="!loading">START LEARNING</span>
                     <span x-show="loading" class="flex items-center justify-center">
-                        <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
+                        {{ ui.spinner('-ml-1 mr-3 h-5 w-5 text-white') }}
                         GENERATING...
                     </span>
                 </button>
@@ -213,9 +211,7 @@
             <div x-show="error" x-transition class="p-4 bg-retro-red/20 text-retro-darkred rounded-lg border-2 border-retro-red font-bold flex items-center justify-between">
                 <span x-text="error"></span>
                 <button @click="error = null" class="ml-4 text-retro-darkred hover:text-retro-red">
-                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-                    </svg>
+                    {{ ui.close_icon('h-5 w-5', 2) }}
                 </button>
             </div>
 
@@ -253,19 +249,13 @@
             <div class="bg-white rounded-xl shadow-[5px_5px_0px_0px_rgba(0,0,0,0.2)] border-4 border-retro-black overflow-hidden relative">
                 <!-- Loading indicator overlay -->
                 <div x-show="loadingItem" class="absolute top-4 right-4 z-20 bg-retro-red text-white px-4 py-2 rounded-full border-2 border-retro-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.3)] flex items-center gap-2">
-                    <svg class="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
+                    {{ ui.spinner('h-5 w-5') }}
                     <span class="font-bold text-sm">LOADING...</span>
                 </div>
 
                 <!-- Initial loading state (no content yet) -->
                 <div x-show="loadingItem && !currentItem" class="p-12 text-center">
-                    <svg class="animate-spin mx-auto h-12 w-12 text-retro-red" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
+                    {{ ui.spinner('mx-auto h-12 w-12 text-retro-red') }}
                     <p class="mt-4 text-retro-black font-bold">Loading details...</p>
                 </div>
 
@@ -367,7 +357,7 @@
                                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M12.09 13.119c-.936 1.932-2.217 4.548-2.853 5.728-.616 1.074-1.127.931-1.532.029-1.406-3.321-4.293-9.144-5.651-12.409-.251-.601-.441-.987-.619-1.139-.181-.15-.554-.24-1.122-.271C.103 5.033 0 4.982 0 4.898v-.455l.052-.045c.924-.005 5.401 0 5.401 0l.051.045v.434c0 .119-.075.176-.225.176l-.564.031c-.485.029-.727.164-.727.436 0 .135.053.33.166.601 1.082 2.646 4.818 10.521 4.818 10.521l.136.046 2.411-4.81-.482-1.067-1.658-3.264s-.318-.654-.428-.872c-.728-1.443-.712-1.518-1.447-1.617-.207-.023-.313-.05-.313-.149v-.468l.06-.045h4.292l.113.037v.451c0 .105-.076.15-.227.15l-.308.047c-.792.061-.661.381-.136 1.422l1.582 3.252 1.758-3.504c.293-.64.233-.801.111-.947-.07-.084-.305-.178-.705-.178h-.313c-.12 0-.186-.053-.186-.166v-.451l.047-.045c.924-.005 4.443 0 4.443 0l.043.045v.436c0 .135-.067.18-.203.18-.436.016-.752.065-.93.166-.18.1-.412.377-.661.822l-2.464 4.87.072.135 2.454 5.076c.341.703.618 1.137.834 1.326.216.189.553.293 1.015.293h.15c.135 0 .21.053.21.166v.449l-.061.045s-4.478 0-5.402-.016l-.045-.045v-.436c0-.135.07-.18.21-.18h.33c.564-.016.756-.271.574-.756-.053-.135-1.186-2.445-1.186-2.445l-.09-.061-1.556 3.131z"/>
                                     </svg>
-                                    <span x-text="'Read more on Wikipedia'"></span>
+                                    <span>Read more on Wikipedia</span>
                                 </a>
                             </div>
                         </div>
@@ -383,192 +373,92 @@
         </div>
 
         <!-- Screen 3: List Modal -->
-        <div
-            x-show="showListModal"
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0"
-            x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="opacity-100"
-            x-transition:leave-end="opacity-0"
-            class="fixed inset-0 z-50 overflow-y-auto"
-            @keydown.escape.window="showListModal = false"
-        >
-            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-                <!-- Background overlay -->
-                <div class="fixed inset-0 transition-opacity" @click="showListModal = false">
-                    <div class="absolute inset-0 bg-retro-black opacity-80"></div>
-                </div>
-
-                <!-- Modal panel -->
-                <div class="inline-block align-bottom bg-retro-cream rounded-xl text-left overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,0.3)] border-4 border-retro-black transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full">
-                    <div class="bg-retro-red px-6 py-4 border-b-4 border-retro-black">
-                        <div class="flex items-center justify-between">
-                            <h3 class="text-xl font-retro text-white uppercase">
-                                All <span x-text="categoryDisplay"></span>
-                            </h3>
-                            <button @click="showListModal = false" class="text-white hover:text-retro-yellow transition-colors">
-                                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="max-h-96 overflow-y-auto p-4">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <template x-for="(item, index) in items" :key="index">
-                                <button
-                                    @click="selectItem(index)"
-                                    class="flex items-center gap-3 p-3 rounded-lg text-left transition-colors border-2 border-retro-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px]"
-                                    :class="currentItemIndex === index ? 'bg-retro-red text-white' : 'bg-white hover:bg-retro-yellow'"
-                                >
-                                    <span class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold border-2 border-retro-black"
-                                          :class="currentItemIndex === index ? 'bg-white text-retro-red' : 'bg-retro-red text-white'"
-                                          x-text="index + 1"></span>
-                                    <span class="font-bold" :class="currentItemIndex === index ? 'text-white' : 'text-retro-black'" x-text="item"></span>
-                                </button>
-                            </template>
-                        </div>
-                    </div>
+        {% call ui.modal('showListModal', 'All <span x-text="categoryDisplay"></span>', 'sm:max-w-2xl') %}
+            <div class="max-h-96 overflow-y-auto p-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <template x-for="(item, index) in items" :key="index">
+                        <button
+                            @click="selectItem(index)"
+                            class="flex items-center gap-3 p-3 rounded-lg text-left transition-colors border-2 border-retro-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px]"
+                            :class="currentItemIndex === index ? 'bg-retro-red text-white' : 'bg-white hover:bg-retro-yellow'"
+                        >
+                            <span class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold border-2 border-retro-black"
+                                  :class="currentItemIndex === index ? 'bg-white text-retro-red' : 'bg-retro-red text-white'"
+                                  x-text="index + 1"></span>
+                            <span class="font-bold" :class="currentItemIndex === index ? 'text-white' : 'text-retro-black'" x-text="item"></span>
+                        </button>
+                    </template>
                 </div>
             </div>
-        </div>
+        {% endcall %}
 
         <!-- About Modal -->
-        <div
-            x-show="showAboutModal"
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0"
-            x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="opacity-100"
-            x-transition:leave-end="opacity-0"
-            class="fixed inset-0 z-50 overflow-y-auto"
-            @keydown.escape.window="showAboutModal = false"
-        >
-            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-                <!-- Background overlay -->
-                <div class="fixed inset-0 transition-opacity" @click="showAboutModal = false">
-                    <div class="absolute inset-0 bg-retro-black opacity-80"></div>
+        {% call ui.modal('showAboutModal', 'About', 'sm:max-w-lg') %}
+            <div class="p-6 space-y-4">
+                <div>
+                    <h4 class="font-bold text-retro-red uppercase text-sm mb-1">What is this?</h4>
+                    <p class="text-retro-black">
+                        Top of the Pops is an AI-powered visual learning app that helps you study ranked lists across any category.
+                        Enter a topic, and AI generates a ranked list with images, descriptions, and key facts for each item.
+                    </p>
                 </div>
 
-                <!-- Modal panel -->
-                <div class="inline-block align-bottom bg-retro-cream rounded-xl text-left overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,0.3)] border-4 border-retro-black transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-                    <div class="bg-retro-red px-6 py-4 border-b-4 border-retro-black">
-                        <div class="flex items-center justify-between">
-                            <h3 class="text-xl font-retro text-white uppercase">About</h3>
-                            <button @click="showAboutModal = false" class="text-white hover:text-retro-yellow transition-colors">
-                                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
+                <div>
+                    <h4 class="font-bold text-retro-red uppercase text-sm mb-1">How it works</h4>
+                    <p class="text-retro-black">
+                        Uses Google's Gemini AI to generate educational content and Wikipedia for relevant images.
+                        Supports 20 languages for content generation.
+                    </p>
+                </div>
 
-                    <div class="p-6 space-y-4">
-                        <div>
-                            <h4 class="font-bold text-retro-red uppercase text-sm mb-1">What is this?</h4>
-                            <p class="text-retro-black">
-                                Top of the Pops is an AI-powered visual learning app that helps you study ranked lists across any category.
-                                Enter a topic, and AI generates a ranked list with images, descriptions, and key facts for each item.
-                            </p>
-                        </div>
+                <div>
+                    <h4 class="font-bold text-retro-red uppercase text-sm mb-1">Created by</h4>
+                    <p class="text-retro-black">Bavo Bruylandt</p>
+                </div>
 
-                        <div>
-                            <h4 class="font-bold text-retro-red uppercase text-sm mb-1">How it works</h4>
-                            <p class="text-retro-black">
-                                Uses Google's Gemini AI to generate educational content and Wikipedia for relevant images.
-                                Supports 20 languages for content generation.
-                            </p>
-                        </div>
-
-                        <div>
-                            <h4 class="font-bold text-retro-red uppercase text-sm mb-1">Created by</h4>
-                            <p class="text-retro-black">Bavo Bruylandt</p>
-                        </div>
-
-                        <div>
-                            <h4 class="font-bold text-retro-red uppercase text-sm mb-1">Source code</h4>
-                            <a
-                                href="https://github.com/bavobbr/top-of-the-pops-agent"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex items-center gap-2 text-retro-black hover:text-retro-red transition-colors"
-                            >
-                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                                </svg>
-                                github.com/bavobbr/top-of-the-pops-agent
-                            </a>
-                        </div>
-                    </div>
+                <div>
+                    <h4 class="font-bold text-retro-red uppercase text-sm mb-1">Source code</h4>
+                    <a
+                        href="https://github.com/bavobbr/top-of-the-pops-agent"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-2 text-retro-black hover:text-retro-red transition-colors"
+                    >
+                        {{ ui.github_icon('w-5 h-5') }}
+                        github.com/bavobbr/top-of-the-pops-agent
+                    </a>
                 </div>
             </div>
-        </div>
+        {% endcall %}
 
         <!-- Subcategories Modal -->
-        <div
-            x-show="showSubcategoriesModal"
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0"
-            x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="opacity-100"
-            x-transition:leave-end="opacity-0"
-            class="fixed inset-0 z-50 overflow-y-auto"
-            @keydown.escape.window="showSubcategoriesModal = false"
-        >
-            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-                <!-- Background overlay -->
-                <div class="fixed inset-0 transition-opacity" @click="showSubcategoriesModal = false">
-                    <div class="absolute inset-0 bg-retro-black opacity-80"></div>
+        {% call ui.modal('showSubcategoriesModal', '<span x-text="selectedBroadCategory"></span>', 'sm:max-w-lg', header='bg-retro-orange', text='text-retro-black', hover='hover:text-retro-red') %}
+            <div class="p-4">
+                <!-- Loading state -->
+                <div x-show="loadingSubcategories" class="text-center py-8">
+                    {{ ui.spinner('mx-auto h-8 w-8 text-retro-red') }}
+                    <p class="mt-3 text-retro-black font-bold">Generating ideas...</p>
                 </div>
 
-                <!-- Modal panel -->
-                <div class="inline-block align-bottom bg-retro-cream rounded-xl text-left overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,0.3)] border-4 border-retro-black transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-                    <div class="bg-retro-orange px-6 py-4 border-b-4 border-retro-black">
-                        <div class="flex items-center justify-between">
-                            <h3 class="text-xl font-retro text-retro-black uppercase" x-text="selectedBroadCategory"></h3>
-                            <button @click="showSubcategoriesModal = false" class="text-retro-black hover:text-retro-red transition-colors">
-                                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="3">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
+                <!-- Subcategories list -->
+                <div x-show="!loadingSubcategories && subcategories.length > 0" class="space-y-2">
+                    <template x-for="(sub, index) in subcategories" :key="'sub-'+index">
+                        <button
+                            @click="selectSubcategory(sub)"
+                            class="w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors border-2 border-retro-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-retro-yellow"
+                        >
+                            <span class="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold border-2 border-retro-black bg-retro-red text-white" x-text="index + 1"></span>
+                            <span class="font-bold text-retro-black" x-text="sub"></span>
+                        </button>
+                    </template>
+                </div>
 
-                    <div class="p-4">
-                        <!-- Loading state -->
-                        <div x-show="loadingSubcategories" class="text-center py-8">
-                            <svg class="animate-spin mx-auto h-8 w-8 text-retro-red" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            <p class="mt-3 text-retro-black font-bold">Generating ideas...</p>
-                        </div>
-
-                        <!-- Subcategories list -->
-                        <div x-show="!loadingSubcategories && subcategories.length > 0" class="space-y-2">
-                            <template x-for="(sub, index) in subcategories" :key="'sub-'+index">
-                                <button
-                                    @click="selectSubcategory(sub)"
-                                    class="w-full flex items-center gap-3 p-3 rounded-lg text-left transition-colors border-2 border-retro-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-retro-yellow"
-                                >
-                                    <span class="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold border-2 border-retro-black bg-retro-red text-white" x-text="index + 1"></span>
-                                    <span class="font-bold text-retro-black" x-text="sub"></span>
-                                </button>
-                            </template>
-                        </div>
-
-                        <!-- Empty state -->
-                        <div x-show="!loadingSubcategories && subcategories.length === 0" class="text-center py-8 text-retro-black">
-                            <p>No suggestions available. Try again later.</p>
-                        </div>
-                    </div>
+                <!-- Empty state -->
+                <div x-show="!loadingSubcategories && subcategories.length === 0" class="text-center py-8 text-retro-black">
+                    <p>No suggestions available. Try again later.</p>
                 </div>
             </div>
-        </div>
+        {% endcall %}
     </div>
 
     <!-- Footer -->
@@ -582,9 +472,7 @@
                 rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 hover:text-retro-red transition-colors"
             >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                </svg>
+                {{ ui.github_icon('w-4 h-4') }}
                 Source
             </a>
         </p>

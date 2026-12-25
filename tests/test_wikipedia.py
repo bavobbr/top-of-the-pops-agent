@@ -2,6 +2,8 @@
 
 import json
 import re
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import unquote
 
 import pytest
@@ -212,3 +214,30 @@ class TestUserAgent:
         assert "https://github.com/" in USER_AGENT
         assert "@" not in USER_AGENT
         assert all(c.request.headers['User-Agent'] == USER_AGENT for c in responses.calls)
+
+
+def test_connection_is_reused():
+    """Opening a new secure connection for each request costs about 100 ms."""
+    connections = set()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'  # Keeps connections open
+
+        def do_GET(self):
+            connections.add(self.client_address)
+            self.send_response(200)
+            self.send_header('Content-Length', '2')
+            self.end_headers()
+            self.wfile.write(b'{}')
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(('127.0.0.1', 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for _ in range(3):
+            wikipedia.get_json(f'http://127.0.0.1:{server.server_port}/')
+        wikipedia.http.close()
+        server.shutdown()
+
+    assert len(connections) == 1
