@@ -1,5 +1,10 @@
 """Unit tests for services/gemini.py."""
 
+import os
+import subprocess
+import sys
+from types import SimpleNamespace
+
 import pytest
 from services import gemini
 from services.gemini import parse_json_response
@@ -130,15 +135,29 @@ class TestParseJsonResponse:
             parse_json_response(text)
 
 
-class FakeModel:
-    """Stands in for a Gemini model and remembers the prompt."""
+class FakeGemini:
+    """Stands in for the Gemini client and remembers the request."""
 
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, text, finish_reason='STOP'):
+        self.models = self
+        self.response = SimpleNamespace(
+            text=text, candidates=[SimpleNamespace(finish_reason=finish_reason)])
 
-    def generate_content(self, prompt):
-        self.prompt = prompt
-        return self
+    def generate_content(self, *, model, contents, config):
+        self.model = model
+        self.prompt = contents
+        self.config = config
+        return self.response
+
+
+@pytest.fixture
+def fake_gemini(monkeypatch):
+    """Make Gemini answer with the given text."""
+    def answer_with(text, **kwargs):
+        fake = FakeGemini(text, **kwargs)
+        monkeypatch.setattr(gemini, 'client', fake)
+        return fake
+    return answer_with
 
 
 class TestChooseImages:
@@ -146,24 +165,59 @@ class TestChooseImages:
 
     CANDIDATES = [('Factory.jpg', 'The factory'), ('E-Type.jpg', 'Jaguar E-Type'), ('XK120.jpg', '')]
 
-    def test_returns_chosen_positions(self, monkeypatch):
-        model = FakeModel('{"images": [2, 1]}')
-        monkeypatch.setattr(gemini, 'model_images', model)
+    def test_returns_chosen_positions(self, fake_gemini):
+        fake = fake_gemini('{"images": [2, 1]}')
 
         assert gemini.choose_images('Jaguar', 'car brands', self.CANDIDATES, 3) == [2, 1]
-        assert '1. E-Type.jpg | Jaguar E-Type' in model.prompt
-        assert 'car brands' in model.prompt
+        assert '1. E-Type.jpg | Jaguar E-Type' in fake.prompt
+        assert 'car brands' in fake.prompt
 
-    def test_drops_invalid_and_repeated_positions(self, monkeypatch):
-        monkeypatch.setattr(gemini, 'model_images', FakeModel('{"images": [99, -1, 1, 1, 0, 2]}'))
+    def test_drops_invalid_and_repeated_positions(self, fake_gemini):
+        fake_gemini('{"images": [99, -1, 1, 1, 0, 2]}')
 
         assert gemini.choose_images('Jaguar', 'car brands', self.CANDIDATES, 2) == [1, 0]
 
 
-def test_details_prompt_asks_for_the_wikipedia_article(monkeypatch):
-    model = FakeModel('{"name": "Jaguar"}')
-    monkeypatch.setattr(gemini, 'model_details', model)
+def test_details_prompt_asks_for_the_wikipedia_article(fake_gemini):
+    fake = fake_gemini('{"name": "Jaguar"}')
 
     gemini.generate_item_details('Jaguar', 'car brands', [], 'en', '')
 
-    assert '"wikipedia_title"' in model.prompt
+    assert '"wikipedia_title"' in fake.prompt
+
+
+class TestGeminiRequests:
+    """Tests for the settings sent to Gemini."""
+
+    @pytest.mark.parametrize('call, schema, temperature', [
+        (lambda: gemini.generate_suggestions(), gemini.SUGGESTIONS_SCHEMA, None),
+        (lambda: gemini.generate_subcategories('Music'), gemini.SUGGESTIONS_SCHEMA, 1.5),
+        (lambda: gemini.generate_item_list('bands', 5, ''), gemini.LIST_SCHEMA, None),
+        (lambda: gemini.generate_item_details('Queen', 'bands', [], 'en', ''), None, None),
+        (lambda: gemini.choose_images('Queen', 'bands', [('a.jpg', '')], 1),
+         gemini.IMAGES_SCHEMA, None),
+    ], ids=['suggestions', 'subcategories', 'list', 'details', 'images'])
+    def test_asks_for_json(self, fake_gemini, call, schema, temperature):
+        fake = fake_gemini('{"images": []}')
+
+        call()
+
+        assert fake.model == gemini.GEMINI_MODEL
+        assert fake.config.response_mime_type == 'application/json'
+        assert fake.config.response_schema == schema
+        assert fake.config.temperature == temperature
+
+    def test_blocked_answer_raises_with_the_reason(self, fake_gemini):
+        fake_gemini(None, finish_reason='SAFETY')
+
+        with pytest.raises(ValueError, match='SAFETY'):
+            gemini.generate_suggestions()
+
+
+def test_app_starts_without_an_api_key():
+    env = {**os.environ, 'GOOGLE_AI_STUDIO_KEY': '', 'GOOGLE_API_KEY': '', 'GEMINI_API_KEY': ''}
+
+    result = subprocess.run([sys.executable, '-c', 'import services.gemini'],
+                            env=env, capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stderr

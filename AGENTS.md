@@ -93,14 +93,12 @@ session_data['key'] = value        # Automatically persisted
 
 ### Gemini AI Calls
 
-Three separate model instances with different configs:
-- `model_suggestions`: JSON schema for suggestions
-- `model_list`: JSON schema for item lists
-- `model_details`: JSON mode only (dynamic properties)
+All calls go through `ask_gemini()` in `services/gemini.py`, which uses the `google-genai` SDK
+and always asks for JSON. Pass a schema unless the properties are dynamic:
 
 ```python
-response = model.generate_content(prompt)
-result = json.loads(response.text)  # May need json5 fallback
+result = json.loads(ask_gemini(prompt, LIST_SCHEMA))
+result = parse_json_response(ask_gemini(prompt))  # No schema, so it may need the json5 fallback
 ```
 
 ### Wikipedia API
@@ -142,7 +140,7 @@ tests/
 ├── test_app.py           # Unit tests for API error handling and details (7 tests)
 ├── test_rate_limit.py    # Unit tests for per-visitor rate limits (3 tests)
 ├── test_content.py       # Unit tests for markdown/language (21 tests)
-├── test_gemini.py        # Unit tests for JSON parsing and prompts (20 tests)
+├── test_gemini.py        # Unit tests for JSON parsing, prompts and requests (27 tests)
 ├── test_wikipedia.py     # Unit tests for Wikipedia images (19 tests)
 └── test_integration.py   # Integration tests for API endpoints (14 tests)
 ```

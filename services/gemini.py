@@ -5,12 +5,20 @@ import json
 import json5
 import re
 from dotenv import load_dotenv
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
 load_dotenv()
 
-# Configure Gemini
-genai.configure(api_key=os.getenv('GOOGLE_AI_STUDIO_KEY'))
+client = genai.Client(
+    # The client refuses an empty key, which would stop the app from starting
+    api_key=os.getenv('GOOGLE_AI_STUDIO_KEY') or 'not-set',
+    # By default the client waits forever and never retries
+    http_options=types.HttpOptions(
+        timeout=60_000,  # milliseconds
+        retry_options=types.HttpRetryOptions(attempts=3, http_status_codes=[503])
+    )
+)
 
 GEMINI_MODEL = 'gemini-3.5-flash-lite'
 
@@ -42,23 +50,6 @@ LIST_SCHEMA = {
     "required": ["items", "properties"]
 }
 
-# Create models with specific schemas
-model_suggestions = genai.GenerativeModel(
-    GEMINI_MODEL,
-    generation_config={
-        "response_mime_type": "application/json",
-        "response_schema": SUGGESTIONS_SCHEMA
-    }
-)
-
-model_list = genai.GenerativeModel(
-    GEMINI_MODEL,
-    generation_config={
-        "response_mime_type": "application/json",
-        "response_schema": LIST_SCHEMA
-    }
-)
-
 # Schema for choosing images by their position in a list
 IMAGES_SCHEMA = {
     "type": "object",
@@ -71,31 +62,23 @@ IMAGES_SCHEMA = {
     "required": ["images"]
 }
 
-model_images = genai.GenerativeModel(
-    GEMINI_MODEL,
-    generation_config={
-        "response_mime_type": "application/json",
-        "response_schema": IMAGES_SCHEMA
-    }
-)
 
-# Details model uses JSON mode without schema (dynamic properties)
-model_details = genai.GenerativeModel(
-    GEMINI_MODEL,
-    generation_config={
-        "response_mime_type": "application/json"
-    }
-)
-
-# Subcategories model with high temperature for variety
-model_subcategories = genai.GenerativeModel(
-    GEMINI_MODEL,
-    generation_config={
-        "response_mime_type": "application/json",
-        "response_schema": SUGGESTIONS_SCHEMA,
-        "temperature": 1.5  # High temperature for creative variety
-    }
-)
+def ask_gemini(prompt, schema=None, temperature=None):
+    """Return Gemini's JSON answer as text."""
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type='application/json',
+            response_schema=schema,
+            temperature=temperature
+        )
+    )
+    if not response.text:
+        reason = (response.candidates[0].finish_reason if response.candidates
+                  else response.prompt_feedback)
+        raise ValueError(f'Gemini returned no text: {reason}')
+    return response.text
 
 
 def parse_json_response(text):
@@ -152,8 +135,8 @@ Return a JSON object with:
 
 Return ONLY the JSON object, no markdown."""
 
-    response = model_subcategories.generate_content(prompt)
-    return json.loads(response.text)
+    # High temperature for creative variety
+    return json.loads(ask_gemini(prompt, SUGGESTIONS_SCHEMA, temperature=1.5))
 
 
 def generate_suggestions():
@@ -173,8 +156,7 @@ Return a JSON object with:
 Make them fun, educational, and varied. Keep each suggestion concise (2-6 words).
 Return ONLY the JSON object, no markdown."""
 
-    response = model_suggestions.generate_content(prompt)
-    return json.loads(response.text)
+    return json.loads(ask_gemini(prompt, SUGGESTIONS_SCHEMA))
 
 
 def generate_item_list(category, count, language_instruction):
@@ -196,8 +178,7 @@ Examples by category:
 
 Be factual and use commonly accepted rankings. Return ONLY the JSON object, no markdown or other text.{language_instruction}"""
 
-    response = model_list.generate_content(prompt)
-    return json.loads(response.text)
+    return json.loads(ask_gemini(prompt, LIST_SCHEMA))
 
 
 def generate_item_details(item, category, properties, language, language_instruction):
@@ -226,8 +207,8 @@ IMPORTANT JSON RULES:
 
 Be concise and factual. Return ONLY valid JSON.{language_instruction}"""
 
-    response = model_details.generate_content(prompt)
-    return parse_json_response(response.text)
+    # No schema, because the properties differ per category
+    return parse_json_response(ask_gemini(prompt))
 
 
 def choose_images(item, category, candidates, count):
@@ -247,7 +228,6 @@ Return a JSON object with:
 
 {image_list}"""
 
-    response = model_images.generate_content(prompt)
-    chosen = json.loads(response.text)['images']
+    chosen = json.loads(ask_gemini(prompt, IMAGES_SCHEMA))['images']
     valid = [i for i in dict.fromkeys(chosen) if 0 <= i < len(candidates)]
     return valid[:count]

@@ -5,7 +5,7 @@ An AI-powered visual learning application that helps users study ranked lists ac
 ## Features
 
 - **Dynamic Quiz Generation**: Select any category (movie stars, car brands, Nobel Prize winners, etc.) and specify how many items to study (5-50)
-- **AI-Generated Content**: Uses Google's Gemini 2.0 Flash model to create ranked lists with contextually relevant properties
+- **AI-Generated Content**: Uses Google's Gemini 3.5 Flash-Lite model to create ranked lists with contextually relevant properties
 - **Multi-Language Support**: Content available in 20 languages (English, Spanish, French, German, Dutch, Japanese, Chinese, and more)
 - **Visual Flashcards**: Displays items with up to 3 images fetched from Wikipedia, descriptions, and structured facts
 - **Interactive Navigation**: Browse items sequentially, randomly, or via an item list modal
@@ -19,8 +19,8 @@ An AI-powered visual learning application that helps users study ranked lists ac
 ## Tech Stack
 
 ### Backend
-- **Framework**: Flask 3.0.0
-- **AI**: Google Generative AI (Gemini 2.0 Flash) with JSON schema enforcement
+- **Framework**: Flask 3.1.3
+- **AI**: Google Gen AI SDK (Gemini 3.5 Flash-Lite) with JSON schema enforcement
 - **External APIs**: Wikipedia API (English)
 - **Content Processing**: Markdown + Bleach (server-side rendering with HTML sanitization)
 - **JSON Parsing**: json5 fallback for lenient parsing of AI responses
